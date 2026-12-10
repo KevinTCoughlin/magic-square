@@ -145,24 +145,46 @@ func _on_input_gui_input(event: InputEvent) -> void:
 		# Arrow key navigation
 		match key.keycode:
 			KEY_UP:
-				_navigate(-3)
+				_navigate(0, -1)
 			KEY_DOWN:
-				_navigate(3)
+				_navigate(0, 1)
 			KEY_LEFT:
 				if input.caret_column == 0:
-					_navigate(-1)
+					_navigate(-1, 0)
 			KEY_RIGHT:
 				if input.caret_column >= input.text.length():
-					_navigate(1)
+					_navigate(1, 0)
 
 
-func _navigate(offset: int) -> void:
-	var target := cell_index + offset
-	if target >= 0 and target < 9:
-		var parent := get_parent()
-		if parent:
-			var cells := parent.get_children()
-			if target < cells.size() and cells[target] is Cell:
-				var target_cell := cells[target] as Cell
-				if target_cell.is_editable:
-					target_cell.input.grab_focus()
+## Move focus to the next editable cell in direction (dx, dy), if there is one.
+func _navigate(dx: int, dy: int) -> void:
+	var parent := get_parent()
+	if not parent:
+		return
+	var cells: Array[Cell] = []
+	var editable: Array[bool] = []
+	for child in parent.get_children():
+		if child is Cell:
+			var cell := child as Cell
+			cells.append(cell)
+			editable.append(cell.is_editable)
+	if cells.size() != 9:
+		return
+	var target := find_navigation_target(cell_index, dx, dy, editable)
+	if target >= 0:
+		cells[target].input.grab_focus()
+
+
+## Index of the first editable cell from 'from' in direction (dx, dy) on the 3x3
+## grid, skipping given cells and stopping at the grid edge (no wrapping across
+## rows or columns). Returns -1 if there is none.
+static func find_navigation_target(from: int, dx: int, dy: int, editable: Array[bool]) -> int:
+	var col := from % 3 + dx
+	var row := from / 3 + dy
+	while col >= 0 and col < 3 and row >= 0 and row < 3:
+		var index := row * 3 + col
+		if editable[index]:
+			return index
+		col += dx
+		row += dy
+	return -1

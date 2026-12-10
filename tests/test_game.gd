@@ -1,0 +1,297 @@
+extends GutTest
+
+## Game scene tests: winnability, highlighting, timer, resume and navigation.
+## Uses a scratch save file, never the real save.
+
+const GameScene := preload("res://game.tscn")
+const Game := preload("res://game.gd")
+const PuzzleGen := preload("res://puzzle_generator.gd")
+const CellScript := preload("res://cell.gd")
+
+const TEST_SAVE_PATH := "user://gut_test_game.json"
+
+var _saved_path: String
+var _saved_state: Array
+
+
+func before_all() -> void:
+	_saved_path = GameState.save_path
+	_saved_state = [
+		GameState.session.duplicate(true),
+		GameState.stats.duplicate(true),
+		GameState.settings.duplicate(true),
+		GameState.has_active_session(),
+	]
+	GameState.save_path = TEST_SAVE_PATH
+
+
+func after_all() -> void:
+	for path: String in [TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	GameState.save_path = _saved_path
+	GameState.session = _saved_state[0]
+	GameState.stats = _saved_state[1]
+	GameState.settings = _saved_state[2]
+	GameState._has_active_session = _saved_state[3]
+
+
+func before_each() -> void:
+	GameState.reset_all()
+
+
+func _spawn() -> Node:
+	var game: Node = GameScene.instantiate()
+	add_child_autofree(game)
+	return game
+
+
+func _new_game(seed_value: int, difficulty_index: int) -> Node:
+	var game := _spawn()
+	game.difficulty_option.select(difficulty_index)
+	game.seed_input.text = str(seed_value)
+	game._start_new_game()
+	return game
+
+
+func _type(game: Node, index: int, text: String) -> void:
+	var cell: Node = game.cells[index]
+	cell.input.text = text
+	cell._on_text_changed(text)
+
+
+func _enter_solution(game: Node) -> void:
+	var puzzle: Dictionary = game.current_puzzle
+	for i in 9:
+		if not puzzle.visible_mask[i]:
+			_type(game, i, str(puzzle.solution[i]))
+
+
+func _valid_session(extra: Dictionary = {}) -> Dictionary:
+	var session := {
+		"puzzle":
+		{
+			"solution": [2.0, 7.0, 6.0, 9.0, 5.0, 1.0, 4.0, 3.0, 8.0],
+			"visible_mask": [false, true, true, true, false, true, true, true, true],
+			"target_sum": 15.0,
+			"difficulty": 0.0,
+		},
+		"grid": [2.0, 7.0, 6.0, 9.0, 0.0, 1.0, 4.0, 3.0, 8.0],
+		"seed": "123",
+		"difficulty": 0.0,
+	}
+	session.merge(extra, true)
+	return session
+
+
+func _set_session(session: Dictionary) -> void:
+	GameState.session = session
+	GameState._has_active_session = true
+
+
+func test_seed_6_is_winnable() -> void:
+	# Seed 6 used to pick target 12, whose square contains a 0 (the empty marker).
+	for difficulty_index in 3:
+		var game := _new_game(6, difficulty_index)
+		var solution: Array = game.current_puzzle.solution
+		assert_true(solution.min() >= 1, "No cell may be 0")
+		_enter_solution(game)
+		assert_true(
+			game.puzzle_completed, "Seed 6 should be winnable (difficulty %d)" % difficulty_index
+		)
+
+
+func test_every_seeded_game_is_winnable() -> void:
+	var stuck: Array = []
+	for seed_value in 40:
+		GameState.reset_all()
+		var game := _new_game(seed_value, seed_value % 3)
+		_enter_solution(game)
+		if not game.puzzle_completed:
+			stuck.append([seed_value, game.current_puzzle.target_sum])
+		game.free()
+	assert_eq(stuck, [], "Entering the solution should complete every puzzle")
+
+
+func test_alternative_solution_highlighted_correct() -> void:
+	var game := _spawn()
+	# Only the center and one opposite pair are visible: several squares fit.
+	var hidden: Array[int] = [1, 2, 3, 5, 6, 7]
+	game.current_puzzle = PuzzleGen.new(0).generate_custom(15, hidden)
+	game.puzzle_completed = false
+	game._setup_grid()
+	var solution: Array = game.current_puzzle.solution
+	# Mirror the square across the main diagonal: same visible cells, different answer.
+	var alt: Array[int] = []
+	for i in 9:
+		alt.append(solution[(i % 3) * 3 + i / 3])
+	assert_ne(alt, solution, "Transpose should be a different square")
+	for i in hidden:
+		_type(game, i, str(alt[i]))
+	assert_true(game.puzzle_completed, "An alternative magic square should be accepted")
+	for i in hidden:
+		var style: StyleBox = game.cells[i].get_theme_stylebox("panel")
+		assert_eq(
+			style, CellScript._get_correct_style(), "Cell %d should be highlighted correct" % i
+		)
+
+
+func test_session_saves_elapsed_time() -> void:
+	var game := _new_game(7, 1)
+	game.puzzle_start_time -= 50.0
+	var puzzle: Dictionary = game.current_puzzle
+	for i in 9:
+		if not puzzle.visible_mask[i]:
+			_type(game, i, "1")
+			break
+	assert_almost_eq(float(GameState.session.elapsed), 50.0, 1.0)
+
+
+func test_timer_resumes_from_saved_elapsed() -> void:
+	_set_session(_valid_session({"elapsed": 100.0}))
+	var game := _spawn()
+	var elapsed: float = Time.get_ticks_msec() / 1000.0 - game.puzzle_start_time
+	assert_almost_eq(elapsed, 100.0, 1.0, "Clock should continue from the saved time")
+	_type(game, 0, "2")
+	_type(game, 4, "5")
+	assert_true(game.puzzle_completed)
+	assert_true(GameState.stats.best_times["0"] >= 100.0, "Best time should include saved time")
+
+
+func test_valid_session_resumes() -> void:
+	_set_session(_valid_session())
+	var game := _spawn()
+	assert_eq(game.current_seed, 123)
+	assert_eq(game.seed_input.text, "123")
+	assert_eq(game.cells[0].get_value(), 2, "Saved entry should be restored")
+	assert_eq(game.cells[4].get_value(), 0)
+	assert_eq(game.difficulty_option.get_selected_id(), 0)
+
+
+func test_malformed_sessions_are_discarded() -> void:
+	var puzzle: Dictionary = _valid_session().puzzle
+	var bad_puzzles: Array = [
+		null,
+		[],
+		{},
+		{"visible_mask": puzzle.visible_mask, "target_sum": 15},
+		{"solution": puzzle.solution, "target_sum": 15},
+		{"solution": [1, 2, 3], "visible_mask": puzzle.visible_mask, "target_sum": 15},
+		{"solution": puzzle.solution, "visible_mask": [true], "target_sum": 15},
+		{"solution": puzzle.solution, "visible_mask": puzzle.visible_mask},
+		{"solution": puzzle.solution, "visible_mask": puzzle.visible_mask, "target_sum": "15"},
+		{"solution": "123456789", "visible_mask": puzzle.visible_mask, "target_sum": 15},
+		{
+			"solution": [2, 7, 6, 9, 5, 1, 4, 3, "8"],
+			"visible_mask": puzzle.visible_mask,
+			"target_sum": 15
+		},
+		{
+			"solution": puzzle.solution,
+			"visible_mask": [1, 1, 1, 1, 0, 1, 1, 1, 1],
+			"target_sum": 15
+		},
+		{
+			"solution": [1, 6, 5, 8, 4, 0, 3, 2, 7],
+			"visible_mask": puzzle.visible_mask,
+			"target_sum": 12
+		},
+		{
+			"solution": [2, 7, 6, 9, 5, 1, 4, 3, 9],
+			"visible_mask": puzzle.visible_mask,
+			"target_sum": 15
+		},
+		{"solution": puzzle.solution, "visible_mask": puzzle.visible_mask, "target_sum": 16},
+	]
+	for bad: Variant in bad_puzzles:
+		GameState.reset_all()
+		_set_session({"puzzle": bad, "grid": [1, 2, 3, 4, 5, 6, 7, 8, 9], "seed": 5})
+		var game := _spawn()
+		assert_push_warning("invalid")
+		assert_eq(game.cells.size(), 9, "Game should boot for %s" % [bad])
+		var fresh: Dictionary = game.current_puzzle
+		var solution: Array[int] = fresh.solution
+		assert_true(PuzzleGen.validate_solution(solution, fresh.target_sum).valid)
+		assert_eq(GameState.session.puzzle, fresh, "Bad session should be replaced")
+		game.free()
+
+
+func test_bad_grid_and_elapsed_values_are_ignored() -> void:
+	_set_session(
+		_valid_session({"grid": ["2", null, 6, 9, 5, 1, 4, 3, 8], "elapsed": "soon", "seed": []})
+	)
+	var game := _spawn()
+	assert_eq(game.cells[0].get_value(), 0, "Non-numeric entries should be skipped")
+	assert_eq(game.current_seed, -1)
+	var elapsed: float = Time.get_ticks_msec() / 1000.0 - game.puzzle_start_time
+	assert_almost_eq(elapsed, 0.0, 1.0)
+
+
+func test_parse_seed() -> void:
+	assert_eq(Game.parse_seed("9223372036854775807"), 9223372036854775807)
+	assert_eq(Game.parse_seed("42"), 42)
+	assert_eq(Game.parse_seed(42.0), 42, "Older saves stored the seed as a number")
+	assert_eq(Game.parse_seed(-1), -1)
+	assert_eq(Game.parse_seed("-5"), -1)
+	assert_eq(Game.parse_seed("abc"), -1)
+	assert_eq(Game.parse_seed(null), -1)
+	assert_eq(Game.parse_seed(1.5), -1)
+
+
+func test_large_seed_round_trips_through_save() -> void:
+	for seed_value: int in [0, 2147483647, 9007199254740993, 9223372036854775807]:
+		GameState.reset_all()
+		var game := _new_game(seed_value, 1)
+		var solution: Array = game.current_puzzle.solution.duplicate()
+		var mask: Array = game.current_puzzle.visible_mask.duplicate()
+		game.free()
+		GameState.session = {}
+		GameState.load_state()
+		var resumed := _spawn()
+		assert_eq(resumed.seed_input.text, str(seed_value))
+		resumed._start_new_game()
+		assert_eq(
+			resumed.current_puzzle.solution, solution, "Seed %d should regenerate" % seed_value
+		)
+		assert_eq(resumed.current_puzzle.visible_mask, mask)
+		resumed.free()
+
+
+func test_wrong_typed_settings_do_not_break_boot() -> void:
+	GameState.settings = {"locale": 5, "high_contrast": "yes"}
+	var game := _spawn()
+	assert_eq(game.cells.size(), 9)
+	assert_eq(TranslationServer.get_locale().left(2), "en")
+	GameState.settings = {"locale": "en", "high_contrast": false}
+
+
+func test_find_navigation_target() -> void:
+	var all: Array[bool] = []
+	for i in 9:
+		all.append(true)
+	assert_eq(CellScript.find_navigation_target(2, 1, 0, all), -1, "Right must not wrap rows")
+	assert_eq(CellScript.find_navigation_target(3, -1, 0, all), -1, "Left must not wrap rows")
+	assert_eq(CellScript.find_navigation_target(4, 1, 0, all), 5)
+	assert_eq(CellScript.find_navigation_target(1, 0, -1, all), -1)
+	assert_eq(CellScript.find_navigation_target(7, 0, 1, all), -1)
+
+	# Given cells (false) are skipped.
+	var mask: Array[bool] = [true, false, true, false, false, false, true, false, false]
+	assert_eq(CellScript.find_navigation_target(0, 1, 0, mask), 2, "Skip given cell 1")
+	assert_eq(CellScript.find_navigation_target(0, 0, 1, mask), 6, "Skip given cell 3")
+	assert_eq(CellScript.find_navigation_target(2, 0, 1, mask), -1, "No editable cell below")
+	assert_eq(CellScript.find_navigation_target(6, 1, 0, mask), -1)
+
+
+func test_arrow_keys_skip_given_cells() -> void:
+	var game := _spawn()
+	# Editable: 0, 2, 6. Given: everything else.
+	var hidden: Array[int] = [0, 2, 6]
+	game.current_puzzle = PuzzleGen.new(0).generate_custom(15, hidden)
+	game._setup_grid()
+	game.cells[0]._navigate(1, 0)
+	assert_eq(get_viewport().gui_get_focus_owner(), game.cells[2].input, "Right skips given cell")
+	game.cells[2]._navigate(1, 0)
+	assert_eq(get_viewport().gui_get_focus_owner(), game.cells[2].input, "No wrap at row end")
+	game.cells[0]._navigate(0, 1)
+	assert_eq(get_viewport().gui_get_focus_owner(), game.cells[6].input, "Down skips given cell")

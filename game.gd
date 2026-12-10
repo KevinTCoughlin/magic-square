@@ -27,6 +27,9 @@ const TR_A11Y_TARGET := &"A11Y_TARGET"
 const TR_A11Y_STATUS := &"A11Y_STATUS"
 const TR_A11Y_GRID := &"A11Y_GRID"
 
+# Target sums the game picks from (multiples of 3, see PuzzleGenerator.is_valid_target)
+const BASE_TARGETS: Array[int] = [15, 18, 21, 24, 27, 30]
+
 @onready
 var grid_container: GridContainer = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/GridContainer
 @onready
@@ -64,20 +67,24 @@ func _ready() -> void:
 	_setup_focus_neighbors()
 	new_game_btn.pressed.connect(_on_new_game_pressed)
 
+	var resumed := false
 	if GameState.has_active_session():
-		_resume_session()
-	else:
+		resumed = _resume_session()
+		if not resumed:
+			push_warning("Saved session is invalid, starting a new game")
+			GameState.clear_session()
+	if not resumed:
 		_start_new_game()
 
 
 func _apply_locale() -> void:
-	var locale: String = GameState.get_setting("locale", "en")
-	TranslationServer.set_locale(locale)
+	var locale: Variant = GameState.get_setting("locale", "en")
+	TranslationServer.set_locale(locale if locale is String else "en")
 
 
 func _apply_theme() -> void:
-	var high_contrast: bool = GameState.get_setting("high_contrast", false)
-	if high_contrast:
+	var high_contrast: Variant = GameState.get_setting("high_contrast", false)
+	if high_contrast is bool and high_contrast:
 		theme = _get_high_contrast_theme()
 	else:
 		theme = _get_default_theme()
@@ -176,9 +183,8 @@ func _start_new_game() -> void:
 	current_seed = seed_val
 	generator = PuzzleGen.new(seed_val)
 
-	# Generate target sum (multiple of 3, between 12 and 30 for reasonable numbers)
-	var base_targets := [12, 15, 18, 21, 24, 27, 30]
-	var target_sum: int = base_targets[generator.rng.randi() % base_targets.size()]
+	# Generate target sum (multiple of 3, between 15 and 30 for reasonable numbers)
+	var target_sum: int = BASE_TARGETS[generator.rng.randi() % BASE_TARGETS.size()]
 
 	var difficulty: int = difficulty_option.get_selected_id()
 	current_puzzle = generator.generate(target_sum, difficulty)
@@ -189,15 +195,31 @@ func _start_new_game() -> void:
 	_save_current_session()
 
 
-func _resume_session() -> void:
-	puzzle_completed = false
-	puzzle_start_time = Time.get_ticks_msec() / 1000.0
-
+## Resume the saved session. Returns false (and changes nothing) if it is malformed.
+func _resume_session() -> bool:
 	var session: Dictionary = GameState.session
-	current_puzzle = session.get("puzzle", {})
-	current_seed = session.get("seed", -1)
-	var saved_grid: Array = session.get("grid", [])
-	var difficulty: int = session.get("difficulty", PuzzleGen.Difficulty.MEDIUM)
+	var puzzle := sanitize_puzzle(session.get("puzzle"))
+	if puzzle.is_empty():
+		return false
+
+	puzzle_completed = false
+	current_puzzle = puzzle
+	current_seed = parse_seed(session.get("seed", -1))
+	var raw_grid: Variant = session.get("grid", [])
+	var saved_grid: Array = raw_grid if raw_grid is Array else []
+	var difficulty: int = puzzle.difficulty
+	var raw_difficulty: Variant = session.get("difficulty")
+	if _is_whole_number(raw_difficulty) and int(raw_difficulty) in PuzzleGen.Difficulty.values():
+		difficulty = int(raw_difficulty)
+
+	# Continue the clock from the time already spent on this puzzle
+	var elapsed := 0.0
+	var raw_elapsed: Variant = session.get("elapsed", 0.0)
+	if raw_elapsed is float or raw_elapsed is int:
+		elapsed = float(raw_elapsed)
+		if not is_finite(elapsed) or elapsed < 0.0:
+			elapsed = 0.0
+	puzzle_start_time = Time.get_ticks_msec() / 1000.0 - elapsed
 
 	# Restore difficulty selection
 	for i in difficulty_option.item_count:
@@ -214,11 +236,79 @@ func _resume_session() -> void:
 	# Restore saved values to editable cells
 	if saved_grid.size() == 9:
 		for i in 9:
-			if cells[i].is_editable and saved_grid[i] > 0:
-				cells[i].input.text = str(saved_grid[i])
-				cells[i].current_value = saved_grid[i]
+			if not _is_whole_number(saved_grid[i]):
+				continue
+			var value := int(saved_grid[i])
+			if cells[i].is_editable and value > 0 and value <= 99:
+				cells[i].input.text = str(value)
+				cells[i].current_value = value
 
 	_update_display()
+	return true
+
+
+## Validate a puzzle dictionary loaded from disk and return a clean, typed copy,
+## or an empty dictionary if it is malformed (wrong shape, types, or not magic).
+static func sanitize_puzzle(raw: Variant) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var dict: Dictionary = raw
+	var raw_solution: Variant = dict.get("solution")
+	var raw_mask: Variant = dict.get("visible_mask")
+	var raw_target: Variant = dict.get("target_sum")
+	if not (raw_solution is Array and raw_mask is Array and _is_whole_number(raw_target)):
+		return {}
+	var solution_in: Array = raw_solution
+	var mask_in: Array = raw_mask
+	if solution_in.size() != 9 or mask_in.size() != 9:
+		return {}
+
+	var solution: Array[int] = []
+	var visible_mask: Array[bool] = []
+	for i in 9:
+		if not _is_whole_number(solution_in[i]) or not mask_in[i] is bool:
+			return {}
+		var value := int(solution_in[i])
+		if value < 1 or value > 99:
+			return {}
+		solution.append(value)
+		visible_mask.append(mask_in[i])
+
+	var target_sum := int(raw_target)
+	if not PuzzleGen.validate_solution(solution, target_sum).valid:
+		return {}
+
+	var difficulty := PuzzleGen.Difficulty.MEDIUM as int
+	var raw_difficulty: Variant = dict.get("difficulty")
+	if _is_whole_number(raw_difficulty) and int(raw_difficulty) in PuzzleGen.Difficulty.values():
+		difficulty = int(raw_difficulty)
+
+	return {
+		"solution": solution,
+		"visible_mask": visible_mask,
+		"target_sum": target_sum,
+		"difficulty": difficulty,
+	}
+
+
+## Read a saved seed: a decimal string (current saves) or a number (older saves).
+## Returns -1 (random) for anything else.
+static func parse_seed(raw: Variant) -> int:
+	if raw is String:
+		var text: String = raw
+		return int(text) if text.is_valid_int() and int(text) >= 0 else -1
+	if _is_whole_number(raw) and raw >= 0:
+		return int(raw)
+	return -1
+
+
+static func _is_whole_number(value: Variant) -> bool:
+	if value is int:
+		return true
+	if value is float:
+		var f: float = value
+		return is_finite(f) and f == floorf(f)
+	return false
 
 
 func _setup_grid() -> void:
@@ -251,7 +341,8 @@ func _save_current_session() -> void:
 		current_grid.append(cell.get_value())
 
 	var difficulty: int = difficulty_option.get_selected_id()
-	GameState.save_session(current_puzzle, current_grid, current_seed, difficulty)
+	var elapsed := Time.get_ticks_msec() / 1000.0 - puzzle_start_time
+	GameState.save_session(current_puzzle, current_grid, current_seed, difficulty, elapsed)
 
 
 func _update_display() -> void:
@@ -327,11 +418,14 @@ func _color_sum_label(lbl: Label, sum: int, target: int) -> void:
 		lbl.remove_theme_color_override("font_color")
 
 
-func _highlight_cells(_validation: Dictionary) -> void:
+func _highlight_cells(validation: Dictionary) -> void:
+	# A valid square is correct even if it differs from the generated solution
+	# (custom or resource puzzles may admit several answers).
+	var solved: bool = validation.valid
 	for cell in cells:
 		if not cell.is_editable:
 			continue
-		var is_correct: bool = cell.get_value() == cell.correct_value
+		var is_correct: bool = solved or cell.get_value() == cell.correct_value
 		cell.set_highlight(is_correct)
 
 
@@ -363,6 +457,18 @@ func load_puzzle_from_resource(config: Resource) -> void:
 	_save_current_session()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save_progress()
+
+
+## Save the in-progress puzzle (with its elapsed time) before leaving the game.
+func _save_progress() -> void:
+	if not puzzle_completed and not current_puzzle.is_empty() and cells.size() == 9:
+		_save_current_session()
+
+
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		_save_progress()
 		get_tree().quit()

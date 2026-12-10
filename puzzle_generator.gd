@@ -12,6 +12,14 @@ const DIFFICULTY_HIDDEN_COUNTS: Dictionary[Difficulty, Vector2i] = {
 	Difficulty.HARD: Vector2i(6, 7),
 }
 
+## Smallest target whose square has no cell below 1 (0 means "empty" in the grid).
+const MIN_TARGET := 15
+## Largest target whose square still fits the two-digit cell input (max value 99).
+const MAX_TARGET := 285
+
+## Retries before a Hard mask with several valid answers is accepted anyway.
+const MAX_MASK_ATTEMPTS := 64
+
 var rng: RandomNumberGenerator
 
 
@@ -24,10 +32,20 @@ func _init(seed_value: int = -1) -> void:
 
 
 ## Generate a puzzle with target sum N and specified difficulty.
+## target_sum must be a multiple of 3 between MIN_TARGET and MAX_TARGET: every
+## 3x3 magic square has the center target_sum / 3, and outside that range a cell
+## would be below 1 or above 99. Other targets push an error and fall back to the
+## nearest valid one (see is_valid_target), so check the returned 'target_sum'.
+## The visible cells always determine a single solution.
 ## Returns dictionary with 'solution', 'visible_mask', 'target_sum', 'difficulty'.
 func generate(target_sum: int, difficulty: Difficulty) -> Dictionary:
+	target_sum = _resolve_target(target_sum)
 	var solution := _generate_magic_square(target_sum)
 	var visible_mask := _generate_visibility_mask(difficulty)
+	var attempts := 1
+	while not has_unique_solution(visible_mask) and attempts < MAX_MASK_ATTEMPTS:
+		visible_mask = _generate_visibility_mask(difficulty)
+		attempts += 1
 
 	return {
 		"solution": solution,
@@ -35,6 +53,42 @@ func generate(target_sum: int, difficulty: Difficulty) -> Dictionary:
 		"target_sum": target_sum,
 		"difficulty": difficulty,
 	}
+
+
+## True if generate() can build a playable square for target_sum: a multiple of 3
+## in [MIN_TARGET, MAX_TARGET], so every cell is a value the player can enter (1-99).
+static func is_valid_target(target_sum: int) -> bool:
+	return target_sum % 3 == 0 and target_sum >= MIN_TARGET and target_sum <= MAX_TARGET
+
+
+## Return target_sum if valid, else push an error and return the nearest valid target.
+func _resolve_target(target_sum: int) -> int:
+	if is_valid_target(target_sum):
+		return target_sum
+	var fallback := clampi(roundi(target_sum / 3.0) * 3, MIN_TARGET, MAX_TARGET)
+	push_error(
+		(
+			"PuzzleGenerator: target %d is not a multiple of 3 in [%d, %d], using %d"
+			% [target_sum, MIN_TARGET, MAX_TARGET, fallback]
+		)
+	)
+	return fallback
+
+
+## True if the visible cells pin down exactly one magic square.
+## Every 3x3 magic square with sum 3c is
+##   c+a    c-a-b  c+b
+##   c-a+b  c      c+a-b
+##   c-b    c+a+b  c-a
+## so the center is fixed and each other cell fixes one line in (a, b). Opposite
+## cells (0/8, 1/7, 2/6, 3/5) give parallel lines, so the answer is unique exactly
+## when the visible non-center cells come from at least two opposite pairs.
+static func has_unique_solution(visible_mask: Array[bool]) -> bool:
+	var pairs := {}
+	for i in 9:
+		if i != 4 and visible_mask[i]:
+			pairs[mini(i, 8 - i)] = true
+	return pairs.size() >= 2
 
 
 ## Generate a valid 3x3 magic square with the given target sum.
@@ -91,7 +145,10 @@ func _generate_visibility_mask(difficulty: Difficulty) -> Array[bool]:
 
 ## Generate with custom visibility (for advanced configuration).
 ## hidden_indices: array of cell indices (0-8) to hide.
+## target_sum follows the same rules as generate(). The mask is used as given,
+## so it may admit more than one solution.
 func generate_custom(target_sum: int, hidden_indices: Array[int]) -> Dictionary:
+	target_sum = _resolve_target(target_sum)
 	var solution := _generate_magic_square(target_sum)
 
 	var visible_mask: Array[bool] = []

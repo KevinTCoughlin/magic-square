@@ -6,6 +6,9 @@ extends Node
 const SAVE_PATH := "user://save.json"
 const SAVE_VERSION := 1
 
+## Where state is saved. Tests point this at a scratch file.
+var save_path: String = SAVE_PATH
+
 signal state_loaded
 signal state_saved
 
@@ -14,17 +17,10 @@ signal state_saved
 var session: Dictionary = {}
 
 # Player statistics
-var stats: Dictionary = {
-	"completed": 0,
-	"attempted": 0,
-	"best_times": {},
-}
+var stats: Dictionary = _default_stats()
 
 # User settings
-var settings: Dictionary = {
-	"locale": "en",
-	"high_contrast": false,
-}
+var settings: Dictionary = _default_settings()
 
 var _has_active_session: bool = false
 
@@ -39,13 +35,25 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 
-## Save current session (puzzle in progress)
-func save_session(puzzle: Dictionary, grid: Array[int], seed_value: int, difficulty: int) -> void:
+static func _default_stats() -> Dictionary:
+	return {"completed": 0, "attempted": 0, "best_times": {}}
+
+
+static func _default_settings() -> Dictionary:
+	return {"locale": "en", "high_contrast": false}
+
+
+## Save current session (puzzle in progress).
+## The seed is stored as a string: JSON numbers are doubles and lose precision above 2^53.
+func save_session(
+	puzzle: Dictionary, grid: Array[int], seed_value: int, difficulty: int, elapsed: float = 0.0
+) -> void:
 	session = {
 		"puzzle": puzzle,
 		"grid": grid,
-		"seed": seed_value,
+		"seed": str(seed_value),
 		"difficulty": difficulty,
+		"elapsed": elapsed,
 	}
 	_has_active_session = true
 	save_state()
@@ -95,7 +103,9 @@ func get_setting(key: String, default: Variant = null) -> Variant:
 	return settings.get(key, default)
 
 
-## Save all state to disk
+## Save all state to disk.
+## Writes a temp file and renames it over the save, so a crash mid-write
+## cannot leave a truncated save behind.
 func save_state() -> void:
 	var data := {
 		"version": SAVE_VERSION,
@@ -104,22 +114,39 @@ func save_state() -> void:
 		"settings": settings,
 	}
 
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(data, "\t"))
-		file.close()
-		state_saved.emit()
-	else:
-		push_warning("GameState: Failed to save state to %s" % SAVE_PATH)
+	var tmp_path := save_path + ".tmp"
+	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if not file:
+		push_warning("GameState: Failed to save state to %s" % tmp_path)
+		return
+	var written := file.store_string(JSON.stringify(data, "\t"))
+	file.close()
+	if not written:
+		push_warning("GameState: Failed to write %s" % tmp_path)
+		DirAccess.remove_absolute(tmp_path)
+		return
+	var err := DirAccess.rename_absolute(tmp_path, save_path)
+	if err != OK:
+		push_warning("GameState: Failed to replace %s (%s)" % [save_path, error_string(err)])
+		DirAccess.remove_absolute(tmp_path)
+		return
+	state_saved.emit()
 
 
-## Load state from disk
+## Load state from disk, replacing the in-memory state.
+## A missing or unreadable save gives the defaults; malformed fields fall back
+## to their defaults one by one.
 func load_state() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	session = {}
+	stats = _default_stats()
+	settings = _default_settings()
+	_has_active_session = false
+
+	if not FileAccess.file_exists(save_path):
 		state_loaded.emit()
 		return
 
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var file := FileAccess.open(save_path, FileAccess.READ)
 	if not file:
 		push_warning("GameState: Failed to open save file")
 		state_loaded.emit()
@@ -135,24 +162,65 @@ func load_state() -> void:
 		state_loaded.emit()
 		return
 
+	if not json.data is Dictionary:
+		push_warning("GameState: Save file root is not an object, resetting")
+		state_loaded.emit()
+		return
+
 	var data: Dictionary = json.data
-	if data.get("version", 0) != SAVE_VERSION:
+	var version: Variant = data.get("version", 0)
+	if not (version is int or version is float) or version != SAVE_VERSION:
 		push_warning("GameState: Save file version mismatch, resetting")
 		state_loaded.emit()
 		return
 
-	session = data.get("session", {})
-	stats = data.get("stats", stats)
-	settings = data.get("settings", settings)
+	var raw_session: Variant = data.get("session", {})
+	session = raw_session if raw_session is Dictionary else {}
+	stats = _merge_stats(data.get("stats"))
+	settings = _merge_settings(data.get("settings"))
 	_has_active_session = not session.is_empty()
 
 	state_loaded.emit()
 
 
+## Defaults overlaid with the well-typed fields of a loaded stats value.
+static func _merge_stats(raw: Variant) -> Dictionary:
+	var merged := _default_stats()
+	if not raw is Dictionary:
+		return merged
+	var loaded: Dictionary = raw
+	for key: String in ["completed", "attempted"]:
+		var count: Variant = loaded.get(key)
+		if (count is int or count is float) and count >= 0:
+			merged[key] = int(count)
+	var raw_times: Variant = loaded.get("best_times")
+	if raw_times is Dictionary:
+		var times: Dictionary = raw_times
+		for key: Variant in times:
+			var time: Variant = times[key]
+			if key is String and (time is int or time is float) and time >= 0:
+				merged.best_times[key] = float(time)
+	return merged
+
+
+## Defaults overlaid with a loaded settings value. Known keys keep their type;
+## unknown keys are kept as-is.
+static func _merge_settings(raw: Variant) -> Dictionary:
+	var merged := _default_settings()
+	if not raw is Dictionary:
+		return merged
+	var loaded: Dictionary = raw
+	for key: Variant in loaded:
+		var value: Variant = loaded[key]
+		if not merged.has(key) or typeof(value) == typeof(merged[key]):
+			merged[key] = value
+	return merged
+
+
 ## Reset all state (for debugging/testing)
 func reset_all() -> void:
 	session = {}
-	stats = {"completed": 0, "attempted": 0, "best_times": {}}
-	settings = {"locale": "en", "high_contrast": false}
+	stats = _default_stats()
+	settings = _default_settings()
 	_has_active_session = false
 	save_state()
