@@ -79,6 +79,9 @@ Magic squares use base patterns with offset scaling:
 # Base magic constant = 15 (sum of 1-9 divided by 3)
 # For target N: offset = (N - 15) / 3
 # Add offset to each cell
+# N must be a multiple of 3 in [15, 285] (cells stay 1-99; 0 means empty).
+# Other targets push_error and fall back (PuzzleGen.is_valid_target).
+# Hard masks are re-rolled until the visible cells fix a single answer.
 
 var gen := PuzzleGen.new(seed)
 var puzzle := gen.generate(target_sum, PuzzleGen.Difficulty.MEDIUM)
@@ -156,7 +159,7 @@ After significant changes, verify README reflects:
 
 - [x] Autoload for game state persistence
 - [x] Resource files for puzzle definitions
-- [x] Unit tests via GUT framework (14 tests)
+- [x] Unit tests via GUT framework (43 tests)
 - [x] Localization support (en, de)
 - [x] Accessibility (screen reader, high contrast)
 - [x] Devcontainer / Codespaces support

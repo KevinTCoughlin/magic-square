@@ -51,7 +51,7 @@ just watch
 
 | Key | Action |
 |-----|--------|
-| Arrow Keys | Navigate cells |
+| Arrow Keys | Move to the next editable cell (stops at the grid edge) |
 | Numbers | Enter values |
 | Tab | Cycle focus |
 | Esc | Quit |
