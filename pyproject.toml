@@ -1,6 +1,6 @@
 [project]
 name = "magic-square"
-version = "0.1.0"
+version = "0.1.1"
 description = "3x3 magic square puzzle game"
 requires-python = ">=3.10"
 
