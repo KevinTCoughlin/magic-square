@@ -21,7 +21,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GODOT_VERSION: "4.7.2-stable"
+  # Release tag is 4.8-stable. setup-godot requires major.minor.patch and
+  # maps patch 0 to that tag (Godot_v4.8-stable_*).
+  GODOT_VERSION: "4.8-stable"
+  SETUP_GODOT_VERSION: "4.8.0"
 
 jobs:
   # Single job for all checks - saves runner startup time
@@ -58,7 +61,7 @@ jobs:
       - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: ${{ env.GODOT_VERSION }}
+          version: ${{ env.SETUP_GODOT_VERSION }}
           use-dotnet: false
 
       - name: Import project
@@ -93,7 +96,7 @@ jobs:
       - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: ${{ env.GODOT_VERSION }}
+          version: ${{ env.SETUP_GODOT_VERSION }}
           use-dotnet: false
           include-templates: true
 
