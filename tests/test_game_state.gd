@@ -77,6 +77,22 @@ func test_wrong_typed_stats_fields_fall_back() -> void:
 	assert_eq(GameState.stats, {"completed": 0, "attempted": 0, "best_times": {}})
 
 
+## 1e400 parses as infinity, which loaded as the 64-bit maximum: the next game
+## made the count negative.
+func test_counts_past_doubles_fall_back() -> void:
+	_load_from(
+		(
+			'{"version": 1, "stats": {"completed": 1e400, "attempted": 9223372036854775807,'
+			+ ' "best_times": {"1": 1e400, "2": 30}}}'
+		)
+	)
+	assert_eq(GameState.stats, {"completed": 0, "attempted": 0, "best_times": {"2": 30.0}})
+	GameState.record_attempt()
+	assert_eq(GameState.stats.attempted, 1)
+	_load_from('{"version": 1, "stats": {"completed": 9007199254740992}}')
+	assert_eq(GameState.stats.completed, 9007199254740992, "2^53 is the largest exact count")
+
+
 func test_non_dict_settings_ignored() -> void:
 	for raw: String in ["null", "[]", '"dark"', "3"]:
 		_load_from('{"version": 1, "settings": %s}' % raw)
