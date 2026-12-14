@@ -266,12 +266,15 @@ static func sanitize_puzzle(raw: Variant) -> Dictionary:
 	var solution: Array[int] = []
 	var visible_mask: Array[bool] = []
 	for i in 9:
-		if not _is_whole_number(solution_in[i]) or not mask_in[i] is bool:
+		var raw_value: Variant = solution_in[i]
+		if not (
+			_is_whole_number(raw_value)
+			and raw_value >= 1
+			and raw_value <= 99
+			and mask_in[i] is bool
+		):
 			return {}
-		var value := int(solution_in[i])
-		if value < 1 or value > 99:
-			return {}
-		solution.append(value)
+		solution.append(int(raw_value))
 		visible_mask.append(mask_in[i])
 
 	var target_sum := int(raw_target)
