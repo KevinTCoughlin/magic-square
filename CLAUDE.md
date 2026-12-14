@@ -159,7 +159,7 @@ After significant changes, verify README reflects:
 
 - [x] Autoload for game state persistence
 - [x] Resource files for puzzle definitions
-- [x] Unit tests via GUT framework (43 tests)
+- [x] Unit tests via GUT framework (46 tests, one a property test of loading saves)
 - [x] Localization support (en, de)
 - [x] Accessibility (screen reader, high contrast)
 - [x] Devcontainer / Codespaces support

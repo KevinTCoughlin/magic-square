@@ -3,6 +3,8 @@ extends Control
 const CellScene := preload("res://cell.tscn")
 const PuzzleGen := preload("res://puzzle_generator.gd")
 const PuzzleConfig := preload("res://resources/puzzle_config.gd")
+## The largest seed, as text.
+const MAX_SEED_TEXT := "9223372036854775807"
 
 # Lazy-loaded themes (loaded on first access)
 static var _default_theme: Theme
@@ -175,10 +177,7 @@ func _start_new_game() -> void:
 	puzzle_completed = false
 	puzzle_start_time = Time.get_ticks_msec() / 1000.0
 
-	# Parse seed
-	var seed_val := -1
-	if seed_input.text.length() > 0 and seed_input.text.is_valid_int():
-		seed_val = int(seed_input.text)
+	var seed_val := parse_seed(seed_input.text)
 
 	current_seed = seed_val
 	generator = PuzzleGen.new(seed_val)
@@ -266,12 +265,15 @@ static func sanitize_puzzle(raw: Variant) -> Dictionary:
 	var solution: Array[int] = []
 	var visible_mask: Array[bool] = []
 	for i in 9:
-		if not _is_whole_number(solution_in[i]) or not mask_in[i] is bool:
+		var raw_value: Variant = solution_in[i]
+		if not (
+			_is_whole_number(raw_value)
+			and raw_value >= 1
+			and raw_value <= 99
+			and mask_in[i] is bool
+		):
 			return {}
-		var value := int(solution_in[i])
-		if value < 1 or value > 99:
-			return {}
-		solution.append(value)
+		solution.append(int(raw_value))
 		visible_mask.append(mask_in[i])
 
 	var target_sum := int(raw_target)
@@ -291,13 +293,22 @@ static func sanitize_puzzle(raw: Variant) -> Dictionary:
 	}
 
 
-## Read a saved seed: a decimal string (current saves) or a number (older saves).
-## Returns -1 (random) for anything else.
+## Read a seed: a decimal string (typed, or in current saves) or a number
+## (older saves). Returns -1 (random) for anything else, including a seed past
+## 64 bits: int() would clamp it to another seed and log an engine error.
 static func parse_seed(raw: Variant) -> int:
 	if raw is String:
 		var text: String = raw
-		return int(text) if text.is_valid_int() and int(text) >= 0 else -1
-	if _is_whole_number(raw) and raw >= 0:
+		if not text.is_valid_int() or text.begins_with("-"):
+			return -1
+		var digits := text.lstrip("+0")
+		if (
+			digits.length() > MAX_SEED_TEXT.length()
+			or digits.length() == MAX_SEED_TEXT.length() and digits > MAX_SEED_TEXT
+		):
+			return -1
+		return int(text)
+	if _is_whole_number(raw) and raw >= 0 and raw < 9223372036854775808.0:
 		return int(raw)
 	return -1
 

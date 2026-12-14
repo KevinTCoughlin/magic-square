@@ -5,6 +5,10 @@ extends Node
 
 const SAVE_PATH := "user://save.json"
 const SAVE_VERSION := 1
+## The largest count a save holds exactly: JSON numbers are doubles. A larger
+## one, such as 1e400 (infinity), would load as the 64-bit maximum and turn
+## negative on the next game.
+const MAX_COUNT := 9007199254740992
 
 ## Where state is saved. Tests point this at a scratch file.
 var save_path: String = SAVE_PATH
@@ -191,14 +195,19 @@ static func _merge_stats(raw: Variant) -> Dictionary:
 	var loaded: Dictionary = raw
 	for key: String in ["completed", "attempted"]:
 		var count: Variant = loaded.get(key)
-		if (count is int or count is float) and count >= 0:
+		if (count is int or count is float) and count >= 0 and count <= MAX_COUNT:
 			merged[key] = int(count)
 	var raw_times: Variant = loaded.get("best_times")
 	if raw_times is Dictionary:
 		var times: Dictionary = raw_times
 		for key: Variant in times:
 			var time: Variant = times[key]
-			if key is String and (time is int or time is float) and time >= 0:
+			if (
+				key is String
+				and (time is int or time is float)
+				and time >= 0
+				and is_finite(float(time))
+			):
 				merged.best_times[key] = float(time)
 	return merged
 

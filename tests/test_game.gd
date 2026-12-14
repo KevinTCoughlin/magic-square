@@ -236,6 +236,16 @@ func test_parse_seed() -> void:
 	assert_eq(Game.parse_seed("abc"), -1)
 	assert_eq(Game.parse_seed(null), -1)
 	assert_eq(Game.parse_seed(1.5), -1)
+	assert_eq(Game.parse_seed("+0042"), 42)
+
+
+## Past 64 bits, int() clamps to another seed and logs an engine error.
+func test_parse_seed_refuses_seeds_past_64_bits() -> void:
+	assert_eq(Game.parse_seed("9223372036854775808"), -1)
+	assert_eq(Game.parse_seed("99999999999999999999"), -1)
+	assert_eq(Game.parse_seed("+09223372036854775807"), 9223372036854775807)
+	assert_eq(Game.parse_seed(1e20), -1, "A saved 1e20 resumed as 9223372036854775807")
+	assert_eq(Game.parse_seed(9223372036854775808.0), -1)
 
 
 func test_large_seed_round_trips_through_save() -> void:
