@@ -1,0 +1,162 @@
+extends GutTest
+
+## Property test for loading a save. Each case writes a random save document,
+## with numbers past what a JSON double or a 64-bit int holds, wrong types and
+## missing fields, loads it, and checks what the game does with it next:
+## counts never go negative or stop growing, best times stay finite, a seed is
+## resumed only as the number saved, and a resumed puzzle is a magic square.
+## FUZZ_SAVES sets the number of cases (default 300), FUZZ_SEED the generator.
+
+const Game := preload("res://game.gd")
+const PuzzleGen := preload("res://puzzle_generator.gd")
+const TEST_SAVE_PATH := "user://gut_test_save_fuzz.json"
+const VALUES: Array[String] = [
+	"0",
+	"1",
+	"-1",
+	"2.5",
+	"1e300",
+	"1e400",
+	"-1e400",
+	"9007199254740993",
+	"9223372036854775807",
+	"9223372036854775808",
+	"99999999999999999999",
+	'"42"',
+	'"9223372036854775807"',
+	'"9223372036854775808"',
+	'"99999999999999999999"',
+	'"-3"',
+	'""',
+	'"en"',
+	"true",
+	"null",
+	"[]",
+	"{}",
+]
+const PUZZLE_KEYS: Array[String] = ["solution", "visible_mask", "target_sum", "difficulty"]
+
+var _saved_path: String
+var _saved_state: Array
+
+
+func before_all() -> void:
+	_saved_path = GameState.save_path
+	_saved_state = [
+		GameState.session.duplicate(true),
+		GameState.stats.duplicate(true),
+		GameState.settings.duplicate(true),
+		GameState.has_active_session(),
+	]
+	GameState.save_path = TEST_SAVE_PATH
+
+
+func after_all() -> void:
+	for path: String in [TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	GameState.save_path = _saved_path
+	GameState.session = _saved_state[0]
+	GameState.stats = _saved_state[1]
+	GameState.settings = _saved_state[2]
+	GameState._has_active_session = _saved_state[3]
+
+
+func _pick(rng: RandomNumberGenerator) -> String:
+	return VALUES[rng.randi() % VALUES.size()]
+
+
+## A JSON object of the given fields. Each is left out one time in five.
+func _object(rng: RandomNumberGenerator, fields: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for key: String in fields:
+		if rng.randi() % 5 != 0:
+			parts.append('"%s": %s' % [key, fields[key]])
+	return "{%s}" % ", ".join(parts)
+
+
+## The Lo Shu square, with one field sometimes replaced.
+func _puzzle(rng: RandomNumberGenerator) -> String:
+	var fields := {
+		"solution": "[2, 7, 6, 9, 5, 1, 4, 3, 8]",
+		"visible_mask": "[true, false, true, false, true, false, true, false, true]",
+		"target_sum": "15",
+		"difficulty": "1",
+	}
+	if rng.randi() % 2 == 0:
+		fields[PUZZLE_KEYS[rng.randi() % PUZZLE_KEYS.size()]] = _pick(rng)
+	return _object(rng, fields)
+
+
+func _document(rng: RandomNumberGenerator) -> String:
+	var times := _object(rng, {"1": _pick(rng), "2": _pick(rng)})
+	var stats := _object(
+		rng, {"completed": _pick(rng), "attempted": _pick(rng), "best_times": times}
+	)
+	var settings := _object(rng, {"locale": _pick(rng), "high_contrast": _pick(rng)})
+	var session := _object(
+		rng,
+		{
+			"puzzle": _puzzle(rng),
+			"seed": _pick(rng),
+			"difficulty": _pick(rng),
+			"elapsed": _pick(rng),
+		}
+	)
+	return '{"version": 1, "session": %s, "stats": %s, "settings": %s}' % [session, stats, settings]
+
+
+func _load(text: String) -> void:
+	var file := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+	GameState.load_state()
+
+
+func _check(doc: String) -> void:
+	_load(doc)
+	var stats: Dictionary = GameState.stats
+	for key: String in ["completed", "attempted"]:
+		var count: Variant = stats[key]
+		assert_true(count is int and count >= 0, "%s loads as %s from %s" % [key, count, doc])
+	for key: Variant in stats.best_times:
+		var time: Variant = stats.best_times[key]
+		assert_true(
+			key is String and time is float and is_finite(time) and time >= 0,
+			"best time %s: %s from %s" % [key, time, doc]
+		)
+	assert_true(GameState.settings.locale is String, "locale from %s" % doc)
+	assert_true(GameState.settings.high_contrast is bool, "high_contrast from %s" % doc)
+
+	var raw_seed: Variant = GameState.session.get("seed")
+	var seed_value := Game.parse_seed(raw_seed)
+	if seed_value >= 0:
+		var same: bool = (
+			str(seed_value) == raw_seed if raw_seed is String else float(seed_value) == raw_seed
+		)
+		assert_true(same, "seed %s resumes as %d" % [raw_seed, seed_value])
+
+	var puzzle := Game.sanitize_puzzle(GameState.session.get("puzzle"))
+	if not puzzle.is_empty():
+		assert_true(
+			PuzzleGen.validate_solution(puzzle.solution, puzzle.target_sum).valid,
+			"resumed puzzle %s from %s" % [puzzle, doc]
+		)
+
+	# Another game started and won: both counts grow.
+	var completed: int = stats.completed
+	var attempted: int = stats.attempted
+	GameState.record_attempt()
+	GameState.record_completion(1, 1.0)
+	assert_gt(GameState.stats.completed, completed, "completed after a win, from %s" % doc)
+	assert_gt(GameState.stats.attempted, attempted, "attempted after a game, from %s" % doc)
+
+
+func test_random_saves() -> void:
+	var cases := int(OS.get_environment("FUZZ_SAVES")) if OS.has_environment("FUZZ_SAVES") else 300
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(OS.get_environment("FUZZ_SEED")) if OS.has_environment("FUZZ_SEED") else 20261214
+	for i in cases:
+		_check(_document(rng))
+		if is_failing():
+			return
