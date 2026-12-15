@@ -14,15 +14,22 @@ extends Resource
 
 ## Validate that the resource has valid puzzle data.
 func is_valid() -> bool:
+	const PuzzleGen := preload("res://puzzle_generator.gd")
 	if solution.size() != 9:
 		return false
 	if visible_mask.size() != 9:
 		return false
 	if target_sum < 3:
 		return false
+	# 0 means an empty cell and the input takes two digits, so a cell outside
+	# 1-99 could never be entered and the puzzle could not be won.
+	for value in solution:
+		if value < 1 or value > 99:
+			return false
+	if not difficulty in PuzzleGen.Difficulty.values():
+		return false
 
 	# Validate magic square property
-	const PuzzleGen := preload("res://puzzle_generator.gd")
 	var validation: Dictionary = PuzzleGen.validate_solution(solution, target_sum)
 	return validation.valid
 
