@@ -52,7 +52,7 @@ func before_all() -> void:
 
 
 func after_all() -> void:
-	for path: String in [TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp"]:
+	for path: String in [TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp", TEST_SAVE_PATH + ".bak"]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 	GameState.save_path = _saved_path

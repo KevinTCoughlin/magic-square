@@ -146,11 +146,16 @@ func load_state() -> void:
 	settings = _default_settings()
 	_has_active_session = false
 
-	if not FileAccess.file_exists(save_path):
-		state_loaded.emit()
-		return
+	# On Windows, replacing the save removes it before moving the temp file in,
+	# so a crash between the two leaves the whole save in the temp file.
+	var path := save_path
+	if not FileAccess.file_exists(path):
+		path = save_path + ".tmp"
+		if not FileAccess.file_exists(path):
+			state_loaded.emit()
+			return
 
-	var file := FileAccess.open(save_path, FileAccess.READ)
+	var file := FileAccess.open(path, FileAccess.READ)
 	if not file:
 		push_warning("GameState: Failed to open save file")
 		state_loaded.emit()
@@ -161,20 +166,19 @@ func load_state() -> void:
 
 	var json := JSON.new()
 	var error := json.parse(content)
+	var data: Dictionary = json.data if error == OK and json.data is Dictionary else {}
+	var version: Variant = data.get("version", 0)
+	var readable := false
 	if error != OK:
 		push_warning("GameState: Failed to parse save file: %s" % json.get_error_message())
-		state_loaded.emit()
-		return
-
-	if not json.data is Dictionary:
+	elif not json.data is Dictionary:
 		push_warning("GameState: Save file root is not an object, resetting")
-		state_loaded.emit()
-		return
-
-	var data: Dictionary = json.data
-	var version: Variant = data.get("version", 0)
-	if not (version is int or version is float) or version != SAVE_VERSION:
+	elif not (version is int or version is float) or version != SAVE_VERSION:
 		push_warning("GameState: Save file version mismatch, resetting")
+	else:
+		readable = true
+	if not readable:
+		_keep_unreadable(path)
 		state_loaded.emit()
 		return
 
@@ -185,6 +189,17 @@ func load_state() -> void:
 	_has_active_session = not session.is_empty()
 
 	state_loaded.emit()
+
+
+## Move a save that could not be read to save.json.bak, so the next save does
+## not destroy the progress in it (a newer version's save, or a damaged one).
+func _keep_unreadable(path: String) -> void:
+	var backup := save_path + ".bak"
+	var err := DirAccess.rename_absolute(path, backup)
+	if err != OK:
+		push_warning("GameState: Failed to keep %s as %s (%s)" % [path, backup, error_string(err)])
+	else:
+		push_warning("GameState: Kept the unreadable save as %s" % backup)
 
 
 ## Defaults overlaid with the well-typed fields of a loaded stats value.

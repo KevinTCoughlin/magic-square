@@ -206,10 +206,9 @@ func _resume_session() -> bool:
 	current_seed = parse_seed(session.get("seed", -1))
 	var raw_grid: Variant = session.get("grid", [])
 	var saved_grid: Array = raw_grid if raw_grid is Array else []
+	# The puzzle's own difficulty: the session's copy came from the menu, which
+	# the player may have changed without starting a new game.
 	var difficulty: int = puzzle.difficulty
-	var raw_difficulty: Variant = session.get("difficulty")
-	if _is_whole_number(raw_difficulty) and int(raw_difficulty) in PuzzleGen.Difficulty.values():
-		difficulty = int(raw_difficulty)
 
 	# Continue the clock from the time already spent on this puzzle
 	var elapsed := 0.0
@@ -351,7 +350,8 @@ func _save_current_session() -> void:
 	for cell in cells:
 		current_grid.append(cell.get_value())
 
-	var difficulty: int = difficulty_option.get_selected_id()
+	# The puzzle's difficulty, not the menu's: the menu picks the next game.
+	var difficulty: int = current_puzzle.difficulty
 	var elapsed := Time.get_ticks_msec() / 1000.0 - puzzle_start_time
 	GameState.save_session(current_puzzle, current_grid, current_seed, difficulty, elapsed)
 
@@ -383,8 +383,7 @@ func _update_display() -> void:
 			if not puzzle_completed:
 				puzzle_completed = true
 				var elapsed := (Time.get_ticks_msec() / 1000.0) - puzzle_start_time
-				var difficulty: int = difficulty_option.get_selected_id()
-				GameState.record_completion(difficulty, elapsed)
+				GameState.record_completion(current_puzzle.difficulty, elapsed)
 		else:
 			status_label.text = tr(TR_STATUS_WRONG)
 			status_label.add_theme_color_override(&"font_color", Color(0.9, 0.4, 0.3))

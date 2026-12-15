@@ -159,7 +159,7 @@ After significant changes, verify README reflects:
 
 - [x] Autoload for game state persistence
 - [x] Resource files for puzzle definitions
-- [x] Unit tests via GUT framework (46 tests, one a property test of loading saves)
+- [x] Unit tests via GUT framework (55 tests; property tests of loading saves, generated puzzles against brute-force oracles, and random play. FUZZ_SAVES, FUZZ_PUZZLES, FUZZ_STEPS and FUZZ_SEED run more cases)
 - [x] Localization support (en, de)
 - [x] Accessibility (screen reader, high contrast)
 - [x] Devcontainer / Codespaces support

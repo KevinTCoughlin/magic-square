@@ -26,7 +26,7 @@ func before_all() -> void:
 
 
 func after_all() -> void:
-	for path: String in [TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp"]:
+	for path: String in [TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp", TEST_SAVE_PATH + ".bak"]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 	GameState.save_path = _saved_path
@@ -134,6 +134,31 @@ func test_alternative_solution_highlighted_correct() -> void:
 		assert_eq(
 			style, CellScript._get_correct_style(), "Cell %d should be highlighted correct" % i
 		)
+
+
+## The menu picks the next game's difficulty. Changing it mid-puzzle used to
+## save the puzzle, and record its best time, under the menu's difficulty.
+func test_menu_difficulty_does_not_relabel_the_current_puzzle() -> void:
+	var game := _new_game(11, 0)
+	assert_eq(game.current_puzzle.difficulty, PuzzleGen.Difficulty.EASY)
+	game.difficulty_option.select(2)
+	var puzzle: Dictionary = game.current_puzzle
+	var first_hidden: int = puzzle.visible_mask.find(false)
+	_type(game, first_hidden, str(puzzle.solution[first_hidden]))
+	assert_eq(int(GameState.session.difficulty), 0, "Session should keep the puzzle's difficulty")
+
+	# Quit and relaunch: the Easy puzzle resumes as Easy.
+	game._save_progress()
+	game.free()
+	GameState.session = {}
+	GameState.load_state()
+	game = _spawn()
+	assert_eq(game.difficulty_option.get_selected_id(), 0)
+
+	game.difficulty_option.select(2)
+	_enter_solution(game)
+	assert_true(game.puzzle_completed)
+	assert_eq(GameState.stats.best_times.keys(), ["0"], "An Easy win is an Easy best time")
 
 
 func test_session_saves_elapsed_time() -> void:

@@ -33,7 +33,7 @@ func before_each() -> void:
 
 
 func _remove_test_files() -> void:
-	for path: String in [TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp"]:
+	for path: String in [TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp", TEST_SAVE_PATH + ".bak"]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 
@@ -141,3 +141,60 @@ func test_save_is_atomic_and_round_trips() -> void:
 	assert_eq(GameState.session.seed, "9223372036854775807", "Seed should be stored as a string")
 	assert_eq(GameState.session.elapsed, 43.5)
 	assert_eq(GameState.session.difficulty, 2.0)
+
+
+func _read(path: String) -> String:
+	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+
+
+## A save the game cannot read (truncated, garbled, or from a newer version) is
+## kept as save.json.bak before the next save replaces it, so progress in it
+## is not lost.
+func test_unreadable_save_is_kept_before_it_is_replaced() -> void:
+	GameState.stats = {"completed": 41, "attempted": 50, "best_times": {"2": 12.5}}
+	GameState.save_state()
+	var good := _read(TEST_SAVE_PATH)
+	var newer := good.replace('"version": 1', '"version": 2')
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261215
+	var docs: PackedStringArray = [newer, "", "{", "[]", "null", good.left(good.length() / 2)]
+	for i in 60:
+		var at := rng.randi() % good.length()
+		docs.append(good.left(at))
+		docs.append(good.left(at) + char(rng.randi_range(32, 126)) + good.substr(at + 1))
+	for doc in docs:
+		var json := JSON.new()
+		var readable: bool = (
+			json.parse(doc) == OK
+			and json.data is Dictionary
+			and (json.data as Dictionary).get("version") == 1.0
+		)
+		_remove_test_files()
+		var file := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+		file.store_string(doc)
+		file.close()
+		GameState.load_state()
+		# What a fresh boot does next: start a game and save over the file.
+		GameState.record_attempt()
+		if readable:
+			continue
+		assert_eq(GameState.stats.attempted, 1, "Unreadable save should load as defaults")
+		assert_eq(
+			_read(TEST_SAVE_PATH + ".bak"),
+			doc,
+			"Unreadable save should be kept: %s" % doc.c_escape()
+		)
+
+
+## On Windows the rename removes the old save before moving the new one in. A
+## crash between the two leaves only save.json.tmp, which holds the whole save.
+func test_save_left_only_in_temp_file_is_recovered() -> void:
+	GameState.stats = {"completed": 9, "attempted": 10, "best_times": {}}
+	GameState.save_state()
+	DirAccess.rename_absolute(TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp")
+	GameState.load_state()
+	assert_eq(GameState.stats.completed, 9, "Stats should be read from the temp file")
+	GameState.record_attempt()
+	assert_true(FileAccess.file_exists(TEST_SAVE_PATH))
+	assert_false(FileAccess.file_exists(TEST_SAVE_PATH + ".tmp"))
+	assert_eq(GameState.stats.attempted, 11)
