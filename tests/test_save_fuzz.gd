@@ -91,9 +91,12 @@ func _puzzle(rng: RandomNumberGenerator) -> String:
 
 func _document(rng: RandomNumberGenerator) -> String:
 	var times := _object(rng, {"1": _pick(rng), "2": _pick(rng)})
-	var stats := _object(
-		rng, {"completed": _pick(rng), "attempted": _pick(rng), "best_times": times}
-	)
+	var stats_fields := {"completed": _pick(rng), "attempted": _pick(rng), "best_times": times}
+	# Saves from before per-difficulty counts lack them.
+	if rng.randi() % 2 == 0:
+		stats_fields["completed_by_difficulty"] = _object(rng, {"0": _pick(rng), "1": _pick(rng)})
+		stats_fields["hinted_by_difficulty"] = _object(rng, {"1": _pick(rng), "2": _pick(rng)})
+	var stats := _object(rng, stats_fields)
 	var settings := _object(rng, {"locale": _pick(rng), "high_contrast": _pick(rng)})
 	var session := _object(
 		rng,
@@ -127,6 +130,14 @@ func _check(doc: String) -> void:
 			key is String and time is float and is_finite(time) and time >= 0,
 			"best time %s: %s from %s" % [key, time, doc]
 		)
+	for field: String in ["completed_by_difficulty", "hinted_by_difficulty"]:
+		var counts: Dictionary = stats[field]
+		for key: Variant in counts:
+			var count: Variant = counts[key]
+			assert_true(
+				key is String and count is int and count >= 0 and count <= GameState.MAX_COUNT,
+				"%s %s: %s from %s" % [field, key, count, doc]
+			)
 	assert_true(GameState.settings.locale is String, "locale from %s" % doc)
 	assert_true(GameState.settings.high_contrast is bool, "high_contrast from %s" % doc)
 
@@ -155,8 +166,10 @@ func _check(doc: String) -> void:
 	# Another game started and won: both counts grow.
 	var completed: int = stats.completed
 	var attempted: int = stats.attempted
+	var completed_medium := GameState.get_completed_count(1)
 	GameState.record_attempt()
 	GameState.record_completion(1, 1.0)
+	assert_gt(GameState.get_completed_count(1), completed_medium, "a win counts, from %s" % doc)
 	assert_gt(GameState.stats.completed, completed, "completed after a win, from %s" % doc)
 	assert_gt(GameState.stats.attempted, attempted, "attempted after a game, from %s" % doc)
 

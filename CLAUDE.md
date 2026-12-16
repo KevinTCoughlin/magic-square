@@ -101,6 +101,22 @@ cells 1-99 that keeps the known cells, using the center = target / 3 form.
 - The session saves `hints` (optional, old saves resume with 0); a hinted solve
   counts as completed but sets no best time.
 
+## Stats and Best Times
+
+`GameState.stats` holds the totals `completed` and `attempted`, plus
+`best_times`, `completed_by_difficulty` and `hinted_by_difficulty`, each keyed
+by difficulty as a string. The per-difficulty counts are optional (saves from
+before them load with none, so their sum can be below `completed`), and
+`SAVE_VERSION` stays 1.
+
+- `record_completion(difficulty, seconds, hints)` returns true for a new best.
+  A hinted solve counts (and counts as hinted) but sets no best time.
+- `get_best_time` (-1.0 if none), `get_completed_count`, `get_hinted_count`.
+- `Game.format_time` gives mm:ss, or h:mm:ss from an hour up.
+  `Game.result_text` builds the win line under the status ("New best!").
+- The Stats toggle button shows the side panel (`StatsPanel`), which lists each
+  difficulty, the total, and the hint rule.
+
 ## Difficulty Levels
 
 | Level  | Hidden | Strategy |
@@ -174,7 +190,8 @@ After significant changes, verify README reflects:
 - [x] Autoload for game state persistence
 - [x] Resource files for puzzle definitions
 - [x] Hints that never give a wrong number (exhaustive over every generatable puzzle, seeded over random boards)
-- [x] Unit tests via GUT framework (68 tests; property tests of loading saves, generated puzzles and hints against brute-force oracles, and random play; seeded puzzles pinned by fingerprint. FUZZ_SAVES, FUZZ_PUZZLES, FUZZ_STEPS and FUZZ_SEED run more cases)
+- [x] Best times on the win line ("New best!") and a stats view per difficulty
+- [x] Unit tests via GUT framework (87 tests; property tests of loading saves, generated puzzles and hints against brute-force oracles, and random play; seeded puzzles pinned by fingerprint. FUZZ_SAVES, FUZZ_PUZZLES, FUZZ_STEPS and FUZZ_SEED run more cases)
 - [x] Localization support (en, de)
 - [x] Accessibility (screen reader, high contrast)
 - [x] Devcontainer / Codespaces support

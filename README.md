@@ -44,6 +44,7 @@ just watch
 - **Seeded Puzzles** - Enter a seed for reproducible puzzles
 - **Real-time Feedback** - Sum indicators show progress with color coding
 - **Hints** - The Hint button fills one empty cell with a number that keeps the puzzle solvable, or corrects a wrong entry first. Hints never give a wrong number, and repeated hints finish the puzzle. A puzzle solved with hints counts as completed but sets no best time
+- **Best Times** - Solving a puzzle shows your time and your best for that difficulty, with "New best!" when you beat it (times show as mm:ss, or h:mm:ss past an hour). The Stats button shows each difficulty's best time, puzzles solved and how many used hints, plus the total solved
 - **Save/Resume** - Game state persists between sessions
 - **Localization** - English and German translations (TranslationServer)
 - **Accessibility** - Screen reader support (AccessKit), keyboard navigation, high contrast theme
@@ -56,6 +57,7 @@ just watch
 | Numbers | Enter values |
 | Tab | Cycle focus |
 | Hint button | Fill or correct one cell (focus moves to it) |
+| Stats button | Show or hide best times and solve counts |
 | Esc | Quit |
 
 ## Project Structure
