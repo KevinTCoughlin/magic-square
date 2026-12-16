@@ -29,3 +29,18 @@ A11Y_CELL_POS,"Row %d, Column %d","Zeile %d, Spalte %d"
 A11Y_CELL_EMPTY,empty,leer
 A11Y_CELL_VALUE,value %d,Wert %d
 A11Y_CELL_ENTER,enter a number,Zahl eingeben
+STATS,Stats,Statistik
+STATS_TITLE,Best Times,Bestzeiten
+STATS_ROW,"%s: best %s, %d solved, %d with hints","%s: Bestzeit %s, %d geloest, %d mit Tipps"
+STATS_NO_BEST,none yet,noch keine
+STATS_TOTAL,Total solved: %d,Insgesamt geloest: %d
+STATS_EMPTY,No puzzles solved yet,Noch keine Puzzles geloest
+STATS_HINT_RULE,"Puzzles solved with hints count as solved, but set no best time.","Mit Tipps geloeste Puzzles zaehlen als geloest, setzen aber keine Bestzeit."
+RESULT_NEW_BEST,New best! %s,Neue Bestzeit! %s
+RESULT_NEW_BEST_WAS,"New best! %s, was %s","Neue Bestzeit! %s, vorher %s"
+RESULT_TIME,"Time %s, best %s","Zeit %s, Bestzeit %s"
+RESULT_HINTED,"Time %s - solved with hints, so no best time","Zeit %s - mit Tipps geloest, daher keine Bestzeit"
+RESULT_HINTED_BEST,"Time %s - solved with hints, so no best time (best %s)","Zeit %s - mit Tipps geloest, daher keine Bestzeit (Bestzeit %s)"
+A11Y_STATS,"Stats: show or hide best times and solve counts","Statistik: Bestzeiten und Loesungen ein- oder ausblenden"
+A11Y_STATS_PANEL,"Best times and solve counts by difficulty","Bestzeiten und Loesungen nach Schwierigkeit"
+A11Y_RESULT,Your time,Deine Zeit

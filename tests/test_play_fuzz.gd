@@ -6,7 +6,8 @@ extends GutTest
 ## game's invariants: cells hold what they show, given cells never change, the
 ## puzzle stays a magic square, the status line matches the grid, each solved
 ## puzzle counts once under its own difficulty (with a best time only if no
-## hint was used), a hint never leaves a winnable board unwinnable, and a
+## hint was used, and counted as hinted otherwise), the win line shows only
+## once solved, a hint never leaves a winnable board unwinnable, and a
 ## relaunch resumes the puzzle, entries and hint count saved. FUZZ_STEPS sets the number of steps (default 600),
 ## FUZZ_SEED the generator. Uses a scratch save file, never the real save.
 
@@ -59,6 +60,8 @@ var _game: Node
 var _completed := 0
 var _attempted := 0
 var _best_keys := {}
+var _completed_by := {}
+var _hinted_by := {}
 
 
 func before_all() -> void:
@@ -236,6 +239,9 @@ func _check(trail: String) -> void:
 	assert_eq(stats.best_times.keys().size(), _best_keys.size(), "best time keys, %s" % trail)
 	for key: String in _best_keys:
 		assert_true(stats.best_times.has(key), "best time %s, %s" % [key, trail])
+	assert_eq(stats.completed_by_difficulty, _completed_by, "solves by difficulty, %s" % trail)
+	assert_eq(stats.hinted_by_difficulty, _hinted_by, "hinted solves by difficulty, %s" % trail)
+	assert_eq(_game.result_label.visible, _game.puzzle_completed, "win line, %s" % trail)
 
 	if not _game.puzzle_completed:
 		# A relaunch reads numbers back from JSON as floats; compare values.
@@ -267,8 +273,12 @@ func test_random_play() -> void:
 		# A puzzle counts once, when it turns solved, under its own difficulty.
 		if _game.puzzle_completed and (not was_completed or _game.current_puzzle != puzzle):
 			_completed += 1
+			var key := str(_game.current_puzzle.difficulty)
+			_completed_by[key] = int(_completed_by.get(key, 0)) + 1
 			if _game.hints_used == 0:
-				_best_keys[str(_game.current_puzzle.difficulty)] = true
+				_best_keys[key] = true
+			else:
+				_hinted_by[key] = int(_hinted_by.get(key, 0)) + 1
 		_check("step %d after %s" % [i, " / ".join(trail)])
 		if is_failing():
 			break

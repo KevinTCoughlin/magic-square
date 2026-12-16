@@ -31,26 +31,60 @@ const TR_A11Y_GRID := &"A11Y_GRID"
 const TR_HINT := &"HINT"
 const TR_HINT_USED := &"HINT_USED"
 const TR_A11Y_HINT := &"A11Y_HINT"
+const TR_STATS := &"STATS"
+const TR_STATS_TITLE := &"STATS_TITLE"
+const TR_STATS_ROW := &"STATS_ROW"
+const TR_STATS_NO_BEST := &"STATS_NO_BEST"
+const TR_STATS_TOTAL := &"STATS_TOTAL"
+const TR_STATS_EMPTY := &"STATS_EMPTY"
+const TR_STATS_HINT_RULE := &"STATS_HINT_RULE"
+const TR_RESULT_NEW_BEST := &"RESULT_NEW_BEST"
+const TR_RESULT_NEW_BEST_WAS := &"RESULT_NEW_BEST_WAS"
+const TR_RESULT_TIME := &"RESULT_TIME"
+const TR_RESULT_HINTED := &"RESULT_HINTED"
+const TR_RESULT_HINTED_BEST := &"RESULT_HINTED_BEST"
+const TR_A11Y_STATS := &"A11Y_STATS"
+const TR_A11Y_STATS_PANEL := &"A11Y_STATS_PANEL"
+const TR_A11Y_RESULT := &"A11Y_RESULT"
+
+## Difficulties in the order the stats view lists them, with their names.
+const STATS_DIFFICULTIES: Array[int] = [
+	PuzzleGen.Difficulty.EASY, PuzzleGen.Difficulty.MEDIUM, PuzzleGen.Difficulty.HARD
+]
+const STATS_NAMES: Array[StringName] = [TR_EASY, TR_MEDIUM, TR_HARD]
 
 # Target sums the game picks from (multiples of 3, see PuzzleGenerator.is_valid_target)
 const BASE_TARGETS: Array[int] = [15, 18, 21, 24, 27, 30]
 
 @onready
-var grid_container: GridContainer = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/GridContainer
+var grid_container: GridContainer = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/GridContainer
 @onready
-var target_label: Label = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/TargetLabel
+var target_label: Label = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/TargetLabel
 @onready
-var status_label: Label = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/StatusLabel
+var status_label: Label = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/StatusLabel
 @onready
-var difficulty_option: OptionButton = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/DifficultyOption
+var difficulty_option: OptionButton = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/DifficultyOption
 @onready
-var seed_input: LineEdit = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/SeedInput
+var seed_input: LineEdit = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/SeedInput
 @onready
-var new_game_btn: Button = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/NewGameBtn
+var new_game_btn: Button = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/NewGameBtn
 @onready
-var hint_btn: Button = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/HintBtn
+var hint_btn: Button = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/HintBtn
 @onready
-var sum_indicators: Control = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/SumIndicators
+var sum_indicators: Control = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/SumIndicators
+@onready
+var stats_btn: Button = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/StatsBtn
+@onready
+var result_label: Label = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/ResultLabel
+@onready var stats_panel: Control = $VBoxContainer/CenterContainer/Panels/StatsPanel
+@onready
+var stats_title: Label = $VBoxContainer/CenterContainer/Panels/StatsPanel/MarginContainer/VBoxContainer/StatsTitle
+@onready
+var stats_rows: Control = $VBoxContainer/CenterContainer/Panels/StatsPanel/MarginContainer/VBoxContainer/StatsRows
+@onready
+var stats_total: Label = $VBoxContainer/CenterContainer/Panels/StatsPanel/MarginContainer/VBoxContainer/StatsTotal
+@onready
+var stats_note: Label = $VBoxContainer/CenterContainer/Panels/StatsPanel/MarginContainer/VBoxContainer/StatsNote
 
 var generator: RefCounted
 var current_puzzle: Dictionary = {}
@@ -65,6 +99,8 @@ var hints_used: int = 0
 var row_sums: Array[Label] = []
 var col_sums: Array[Label] = []
 var diag_sums: Array[Label] = []
+# Stats view lines, one per difficulty (STATS_DIFFICULTIES order)
+var stats_row_labels: Array[Label] = []
 
 
 func _ready() -> void:
@@ -73,9 +109,11 @@ func _ready() -> void:
 	_setup_accessibility()
 	_setup_difficulty_options()
 	_setup_sum_indicators()
+	_setup_stats_view()
 	_setup_focus_neighbors()
 	new_game_btn.pressed.connect(_on_new_game_pressed)
 	hint_btn.pressed.connect(use_hint)
+	stats_btn.toggled.connect(_on_stats_toggled)
 
 	var resumed := false
 	if GameState.has_active_session():
@@ -127,6 +165,10 @@ func _setup_accessibility() -> void:
 	target_label.set_accessibility_name(tr(TR_A11Y_TARGET))
 	status_label.set_accessibility_name(tr(TR_A11Y_STATUS))
 	grid_container.set_accessibility_name(tr(TR_A11Y_GRID))
+	stats_btn.set_accessibility_name(tr(TR_A11Y_STATS))
+	stats_btn.tooltip_text = tr(TR_A11Y_STATS)
+	stats_panel.set_accessibility_name(tr(TR_A11Y_STATS_PANEL))
+	result_label.set_accessibility_name(tr(TR_A11Y_RESULT))
 
 
 func _setup_difficulty_options() -> void:
@@ -143,18 +185,21 @@ func _setup_focus_neighbors() -> void:
 	seed_input.focus_mode = Control.FOCUS_ALL
 	new_game_btn.focus_mode = Control.FOCUS_ALL
 	hint_btn.focus_mode = Control.FOCUS_ALL
+	stats_btn.focus_mode = Control.FOCUS_ALL
 
-	# Set up horizontal focus flow: difficulty -> seed -> new game -> hint
+	# Set up horizontal focus flow: difficulty -> seed -> new game -> hint -> stats
 	difficulty_option.focus_neighbor_right = seed_input.get_path()
 	seed_input.focus_neighbor_left = difficulty_option.get_path()
 	seed_input.focus_neighbor_right = new_game_btn.get_path()
 	new_game_btn.focus_neighbor_left = seed_input.get_path()
 	new_game_btn.focus_neighbor_right = hint_btn.get_path()
 	hint_btn.focus_neighbor_left = new_game_btn.get_path()
+	hint_btn.focus_neighbor_right = stats_btn.get_path()
+	stats_btn.focus_neighbor_left = hint_btn.get_path()
 
 	# Wrap around
-	hint_btn.focus_neighbor_right = difficulty_option.get_path()
-	difficulty_option.focus_neighbor_left = hint_btn.get_path()
+	stats_btn.focus_neighbor_right = difficulty_option.get_path()
+	difficulty_option.focus_neighbor_left = stats_btn.get_path()
 
 
 func _setup_sum_indicators() -> void:
@@ -184,6 +229,86 @@ func _setup_sum_indicators() -> void:
 		lbl.custom_minimum_size = Vector2(60, 0)
 		diag_sums.append(lbl)
 		sum_indicators.add_child(lbl)
+
+
+func _setup_stats_view() -> void:
+	stats_btn.text = tr(TR_STATS)
+	stats_title.text = tr(TR_STATS_TITLE)
+	stats_note.text = tr(TR_STATS_HINT_RULE)
+	for name_key in STATS_NAMES:
+		var lbl := Label.new()
+		lbl.name = "%sRow" % String(name_key).capitalize()
+		stats_row_labels.append(lbl)
+		stats_rows.add_child(lbl)
+	refresh_stats()
+
+
+## Fill the stats view from GameState: per difficulty the best time, puzzles
+## solved and how many of those used hints; then the total. With nothing solved
+## yet it shows a single "no puzzles solved" line.
+func refresh_stats() -> void:
+	var total := int(GameState.stats.get("completed", 0))
+	stats_rows.visible = total > 0
+	for i in STATS_DIFFICULTIES.size():
+		var difficulty := STATS_DIFFICULTIES[i]
+		stats_row_labels[i].text = stats_row_text(
+			tr(STATS_NAMES[i]),
+			GameState.get_best_time(difficulty),
+			GameState.get_completed_count(difficulty),
+			GameState.get_hinted_count(difficulty)
+		)
+	stats_total.text = tr(TR_STATS_TOTAL) % total if total > 0 else tr(TR_STATS_EMPTY)
+
+
+func _on_stats_toggled(shown: bool) -> void:
+	if shown:
+		refresh_stats()
+	stats_panel.visible = shown
+
+
+## Seconds as mm:ss, or h:mm:ss from an hour up, rounded down to whole seconds.
+## Negative and not-a-number times show as 00:00.
+static func format_time(seconds: float) -> String:
+	if is_nan(seconds) or seconds <= 0.0:
+		return "00:00"
+	var total := int(minf(seconds, GameState.MAX_COUNT))
+	var hours := total / 3600
+	var minutes := total / 60 % 60
+	var secs := total % 60
+	if hours > 0:
+		return "%d:%02d:%02d" % [hours, minutes, secs]
+	return "%02d:%02d" % [minutes, secs]
+
+
+## The line under the status once a puzzle is solved. previous_best is the
+## difficulty's best time before this solve, or -1.0 if it had none. A solve
+## with hints sets no best time, and the line says so.
+static func result_text(elapsed: float, previous_best: float, new_best: bool, hints: int) -> String:
+	var time := format_time(elapsed)
+	var best := format_time(previous_best)
+	if hints > 0:
+		if previous_best < 0.0:
+			return _t(TR_RESULT_HINTED) % time
+		return _t(TR_RESULT_HINTED_BEST) % [time, best]
+	if new_best:
+		# The old best is left out when there was none or it reads the same.
+		if previous_best < 0.0 or best == time:
+			return _t(TR_RESULT_NEW_BEST) % time
+		return _t(TR_RESULT_NEW_BEST_WAS) % [time, best]
+	return _t(TR_RESULT_TIME) % [time, best]
+
+
+## One stats line: a difficulty's name, best time (or none), solves and hinted solves.
+static func stats_row_text(
+	difficulty_name: String, best: float, solved: int, hinted: int
+) -> String:
+	var best_text := format_time(best) if best >= 0.0 else _t(TR_STATS_NO_BEST)
+	return _t(TR_STATS_ROW) % [difficulty_name, best_text, solved, hinted]
+
+
+## tr() for static functions.
+static func _t(key: StringName) -> String:
+	return String(TranslationServer.translate(key))
 
 
 func _start_new_game() -> void:
@@ -410,7 +535,11 @@ func _update_display() -> void:
 			if not puzzle_completed:
 				puzzle_completed = true
 				var elapsed := (Time.get_ticks_msec() / 1000.0) - puzzle_start_time
-				GameState.record_completion(current_puzzle.difficulty, elapsed, hints_used)
+				var difficulty: int = current_puzzle.difficulty
+				var previous_best := GameState.get_best_time(difficulty)
+				var new_best := GameState.record_completion(difficulty, elapsed, hints_used)
+				result_label.text = result_text(elapsed, previous_best, new_best, hints_used)
+				refresh_stats()
 		else:
 			status_label.text = tr(TR_STATUS_WRONG)
 			status_label.add_theme_color_override(&"font_color", Color(0.9, 0.4, 0.3))
@@ -425,6 +554,7 @@ func _update_display() -> void:
 
 	hint_btn.text = tr(TR_HINT_USED) % hints_used if hints_used > 0 else tr(TR_HINT)
 	hint_btn.disabled = puzzle_completed
+	result_label.visible = puzzle_completed
 
 
 func _update_sum_indicators(grid: Array[int], target: int) -> void:

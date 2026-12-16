@@ -39,8 +39,18 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 
+## Stats: 'completed' and 'attempted' are totals. 'best_times' (seconds),
+## 'completed_by_difficulty' and 'hinted_by_difficulty' are keyed by difficulty
+## as a string. The per-difficulty counts are newer than the totals: older saves
+## load without them, so their sum can be below 'completed'.
 static func _default_stats() -> Dictionary:
-	return {"completed": 0, "attempted": 0, "best_times": {}}
+	return {
+		"completed": 0,
+		"attempted": 0,
+		"best_times": {},
+		"completed_by_difficulty": {},
+		"hinted_by_difficulty": {},
+	}
 
 
 static func _default_settings() -> Dictionary:
@@ -83,16 +93,43 @@ func has_active_session() -> bool:
 
 
 ## Record a completed puzzle. A puzzle solved with hints counts as completed
-## but sets no best time.
-func record_completion(difficulty: int, time_seconds: float, hints: int = 0) -> void:
+## but sets no best time. Returns true if the time is a new best for the
+## difficulty (the first unhinted solve of a difficulty is one).
+func record_completion(difficulty: int, time_seconds: float, hints: int = 0) -> bool:
 	stats.completed += 1
 
 	var difficulty_key := str(difficulty)
-	var best: Variant = stats.best_times.get(difficulty_key)
-	if hints == 0 and (best == null or time_seconds < best):
+	_count(stats.completed_by_difficulty, difficulty_key)
+	if hints > 0:
+		_count(stats.hinted_by_difficulty, difficulty_key)
+
+	var best := get_best_time(difficulty)
+	var new_best := hints == 0 and (best < 0.0 or time_seconds < best)
+	if new_best:
 		stats.best_times[difficulty_key] = time_seconds
 
 	clear_session()
+	return new_best
+
+
+static func _count(counts: Dictionary, key: String) -> void:
+	counts[key] = int(counts.get(key, 0)) + 1
+
+
+## The best time in seconds for a difficulty, or -1.0 if it has none.
+func get_best_time(difficulty: int) -> float:
+	var best: Variant = stats.best_times.get(str(difficulty))
+	return float(best) if best is float or best is int else -1.0
+
+
+## Puzzles of a difficulty completed since per-difficulty counts were saved.
+func get_completed_count(difficulty: int) -> int:
+	return int(stats.completed_by_difficulty.get(str(difficulty), 0))
+
+
+## Puzzles of a difficulty completed with hints (these set no best time).
+func get_hinted_count(difficulty: int) -> int:
+	return int(stats.hinted_by_difficulty.get(str(difficulty), 0))
 
 
 ## Record a puzzle attempt (started but not necessarily completed)
@@ -229,7 +266,25 @@ static func _merge_stats(raw: Variant) -> Dictionary:
 				and is_finite(float(time))
 			):
 				merged.best_times[key] = float(time)
+	for field: String in ["completed_by_difficulty", "hinted_by_difficulty"]:
+		var raw_counts: Variant = loaded.get(field)
+		if raw_counts is Dictionary:
+			var counts: Dictionary = raw_counts
+			var kept: Dictionary = merged[field]
+			for key: Variant in counts:
+				if key is String and _is_count(counts[key]):
+					kept[key] = int(counts[key])
 	return merged
+
+
+## A whole number a save can hold exactly, from 0 to MAX_COUNT.
+static func _is_count(value: Variant) -> bool:
+	if value is int:
+		return value >= 0 and value <= MAX_COUNT
+	if value is float:
+		var f: float = value
+		return f >= 0.0 and f <= MAX_COUNT and f == floorf(f)
+	return false
 
 
 ## Defaults overlaid with a loaded settings value. Known keys keep their type;

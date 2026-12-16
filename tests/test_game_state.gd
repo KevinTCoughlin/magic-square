@@ -48,16 +48,23 @@ func _load_from(text: String) -> void:
 	GameState.load_state()
 
 
+## Default stats with some fields replaced.
+static func _stats(fields: Dictionary) -> Dictionary:
+	var stats: Dictionary = GameState._default_stats()
+	stats.merge(fields, true)
+	return stats
+
+
 func _assert_defaults() -> void:
 	assert_eq(GameState.session, {}, "Session should be empty")
 	assert_false(GameState.has_active_session())
-	assert_eq(GameState.stats, {"completed": 0, "attempted": 0, "best_times": {}})
+	assert_eq(GameState.stats, _stats({}))
 	assert_eq(GameState.settings, {"locale": "en", "high_contrast": false})
 
 
 func test_partial_stats_merge_into_defaults() -> void:
 	_load_from('{"version": 1, "stats": {"completed": 3}}')
-	assert_eq(GameState.stats, {"completed": 3, "attempted": 0, "best_times": {}})
+	assert_eq(GameState.stats, _stats({"completed": 3}))
 	GameState.record_attempt()
 	GameState.record_completion(1, 12.5)
 	assert_eq(GameState.stats.attempted, 1)
@@ -72,9 +79,9 @@ func test_wrong_typed_stats_fields_fall_back() -> void:
 			+ ' "best_times": {"0": 9.5, "1": "fast", "2": -1}}}'
 		)
 	)
-	assert_eq(GameState.stats, {"completed": 0, "attempted": 2, "best_times": {"0": 9.5}})
+	assert_eq(GameState.stats, _stats({"attempted": 2, "best_times": {"0": 9.5}}))
 	_load_from('{"version": 1, "stats": [1, 2]}')
-	assert_eq(GameState.stats, {"completed": 0, "attempted": 0, "best_times": {}})
+	assert_eq(GameState.stats, _stats({}))
 
 
 ## 1e400 parses as infinity, which loaded as the 64-bit maximum: the next game
@@ -86,7 +93,7 @@ func test_counts_past_doubles_fall_back() -> void:
 			+ ' "best_times": {"1": 1e400, "2": 30}}}'
 		)
 	)
-	assert_eq(GameState.stats, {"completed": 0, "attempted": 0, "best_times": {"2": 30.0}})
+	assert_eq(GameState.stats, _stats({"best_times": {"2": 30.0}}))
 	GameState.record_attempt()
 	assert_eq(GameState.stats.attempted, 1)
 	_load_from('{"version": 1, "stats": {"completed": 9007199254740992}}')
