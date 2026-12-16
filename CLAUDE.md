@@ -87,6 +87,20 @@ var gen := PuzzleGen.new(seed)
 var puzzle := gen.generate(target_sum, PuzzleGen.Difficulty.MEDIUM)
 ```
 
+## Hints
+
+`PuzzleGen.find_hint(puzzle, grid)` returns `{"index", "value"}` (or `{}` once
+solved). `PuzzleGen.matching_squares(target, known)` lists every square with
+cells 1-99 that keeps the known cells, using the center = target / 3 form.
+
+- Entries fit some answer: fill the first empty cell from the puzzle's own
+  solution if it fits, else from the first fitting square.
+- Some entry is wrong: correct it toward the square that keeps the most entries.
+- Hints don't touch the RNG, so seeds give the same puzzles
+  (`tests/test_determinism.gd` pins them).
+- The session saves `hints` (optional, old saves resume with 0); a hinted solve
+  counts as completed but sets no best time.
+
 ## Difficulty Levels
 
 | Level  | Hidden | Strategy |
@@ -159,7 +173,8 @@ After significant changes, verify README reflects:
 
 - [x] Autoload for game state persistence
 - [x] Resource files for puzzle definitions
-- [x] Unit tests via GUT framework (55 tests; property tests of loading saves, generated puzzles against brute-force oracles, and random play. FUZZ_SAVES, FUZZ_PUZZLES, FUZZ_STEPS and FUZZ_SEED run more cases)
+- [x] Hints that never give a wrong number (exhaustive over every generatable puzzle, seeded over random boards)
+- [x] Unit tests via GUT framework (68 tests; property tests of loading saves, generated puzzles and hints against brute-force oracles, and random play; seeded puzzles pinned by fingerprint. FUZZ_SAVES, FUZZ_PUZZLES, FUZZ_STEPS and FUZZ_SEED run more cases)
 - [x] Localization support (en, de)
 - [x] Accessibility (screen reader, high contrast)
 - [x] Devcontainer / Codespaces support

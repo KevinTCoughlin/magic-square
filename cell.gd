@@ -113,6 +113,15 @@ func get_value() -> int:
 	return current_value
 
 
+## Put value (1-99, or 0 to clear) in an editable cell, as if the player typed it.
+func set_value(value: int) -> void:
+	if not is_editable:
+		return
+	input.text = str(value) if value > 0 else ""
+	input.caret_column = input.text.length()
+	_on_text_changed(input.text)
+
+
 func _on_text_changed(new_text: String) -> void:
 	# Filter to digits only, max 2 chars
 	var filtered := ""

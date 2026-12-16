@@ -2,11 +2,12 @@ extends GutTest
 
 ## Property test for playing the game. Each step does something a player can
 ## do (type or paste into a cell, press keys, pick a difficulty, start a game
-## with any seed text, solve the puzzle, quit and relaunch) and then checks the
+## with any seed text, take a hint, solve the puzzle, quit and relaunch) and then checks the
 ## game's invariants: cells hold what they show, given cells never change, the
 ## puzzle stays a magic square, the status line matches the grid, each solved
-## puzzle counts once under its own difficulty, and a relaunch resumes the
-## puzzle and entries saved. FUZZ_STEPS sets the number of steps (default 600),
+## puzzle counts once under its own difficulty (with a best time only if no
+## hint was used), a hint never leaves a winnable board unwinnable, and a
+## relaunch resumes the puzzle, entries and hint count saved. FUZZ_STEPS sets the number of steps (default 600),
 ## FUZZ_SEED the generator. Uses a scratch save file, never the real save.
 
 const GameScene := preload("res://game.tscn")
@@ -128,7 +129,7 @@ func _grid() -> Array[int]:
 
 
 func _step(rng: RandomNumberGenerator) -> String:
-	var action := rng.randi() % 10
+	var action := rng.randi() % 11
 	var cell := _editable(rng)
 	var what := "nothing"
 	match action:
@@ -168,14 +169,36 @@ func _step(rng: RandomNumberGenerator) -> String:
 			var completed: bool = _game.puzzle_completed
 			var puzzle: Dictionary = _game.current_puzzle
 			var grid := _grid()
+			var hints: int = _game.hints_used
 			_quit()
 			_launch()
 			if not completed:
 				assert_eq(_game.current_puzzle, puzzle, "relaunch resumes the puzzle")
 				assert_eq(_grid(), grid, "relaunch resumes the entries")
 				assert_eq(_game.difficulty_option.get_selected_id(), puzzle.difficulty)
+				assert_eq(_game.hints_used, hints, "relaunch resumes the hint count")
 			what = "relaunch (completed %s)" % completed
+		10:
+			var puzzle: Dictionary = _game.current_puzzle
+			var winnable := _winnable(puzzle, _grid())
+			var hints: int = _game.hints_used
+			var completed: bool = _game.puzzle_completed
+			var used: bool = _game.use_hint()
+			assert_eq(used, not completed, "a hint is given until the puzzle is solved")
+			if used:
+				assert_eq(_game.hints_used, hints + 1, "a hint counts once")
+				if winnable:
+					assert_true(_winnable(puzzle, _grid()), "a hint kept the board winnable")
+			what = "hint (%s)" % used
 	return what
+
+
+## True if some square of values 1-99 keeps the givens and the entries.
+static func _winnable(puzzle: Dictionary, grid: Array[int]) -> bool:
+	var known: Array[int] = []
+	for i in 9:
+		known.append(puzzle.solution[i] if puzzle.visible_mask[i] else grid[i])
+	return not PuzzleGen.matching_squares(puzzle.target_sum, known).is_empty()
 
 
 func _check(trail: String) -> void:
@@ -224,6 +247,7 @@ func _check(trail: String) -> void:
 		assert_eq(saved_puzzle, puzzle, "saved puzzle, %s" % trail)
 		assert_eq(saved_grid, grid, "saved grid, %s" % trail)
 		assert_eq(int(session.get("difficulty")), puzzle.difficulty, "saved difficulty, %s" % trail)
+		assert_eq(int(session.get("hints")), _game.hints_used, "saved hint count, %s" % trail)
 
 
 func test_random_play() -> void:
@@ -243,7 +267,8 @@ func test_random_play() -> void:
 		# A puzzle counts once, when it turns solved, under its own difficulty.
 		if _game.puzzle_completed and (not was_completed or _game.current_puzzle != puzzle):
 			_completed += 1
-			_best_keys[str(_game.current_puzzle.difficulty)] = true
+			if _game.hints_used == 0:
+				_best_keys[str(_game.current_puzzle.difficulty)] = true
 		_check("step %d after %s" % [i, " / ".join(trail)])
 		if is_failing():
 			break

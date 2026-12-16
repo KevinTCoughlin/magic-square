@@ -4,7 +4,8 @@ extends GutTest
 ## with numbers past what a JSON double or a 64-bit int holds, wrong types and
 ## missing fields, loads it, and checks what the game does with it next:
 ## counts never go negative or stop growing, best times stay finite, a seed is
-## resumed only as the number saved, and a resumed puzzle is a magic square.
+## resumed only as the number saved, a hint count only as the number saved or
+## 0, and a resumed puzzle is a magic square.
 ## FUZZ_SAVES sets the number of cases (default 300), FUZZ_SEED the generator.
 
 const Game := preload("res://game.gd")
@@ -101,6 +102,7 @@ func _document(rng: RandomNumberGenerator) -> String:
 			"seed": _pick(rng),
 			"difficulty": _pick(rng),
 			"elapsed": _pick(rng),
+			"hints": _pick(rng),
 		}
 	)
 	return '{"version": 1, "session": %s, "stats": %s, "settings": %s}' % [session, stats, settings]
@@ -135,6 +137,13 @@ func _check(doc: String) -> void:
 			str(seed_value) == raw_seed if raw_seed is String else float(seed_value) == raw_seed
 		)
 		assert_true(same, "seed %s resumes as %d" % [raw_seed, seed_value])
+
+	# A hint count resumes as the number saved, or 0 (also for saves without one).
+	var raw_hints: Variant = GameState.session.get("hints")
+	var hints := Game.parse_hint_count(raw_hints)
+	assert_true(hints >= 0 and hints <= GameState.MAX_COUNT, "hints %d from %s" % [hints, doc])
+	if hints > 0:
+		assert_eq(float(hints), raw_hints, "hints %s resume as %d" % [raw_hints, hints])
 
 	var puzzle := Game.sanitize_puzzle(GameState.session.get("puzzle"))
 	if not puzzle.is_empty():

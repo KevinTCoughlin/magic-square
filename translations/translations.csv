@@ -7,6 +7,8 @@ MEDIUM,Medium,Mittel
 HARD,Hard,Schwer
 SEED,Seed:,Seed:
 NEW_GAME,New Game,Neues Spiel
+HINT,Hint,Tipp
+HINT_USED,Hint (%d used),Tipp (%d genutzt)
 TARGET_SUM,Target Sum: %d,Zielsumme: %d
 STATUS_FILL,Fill in all cells,Alle Zellen ausfuellen
 STATUS_CORRECT,Correct! Well done!,Richtig! Gut gemacht!
@@ -19,6 +21,7 @@ INSTRUCTIONS,"Arrow keys to navigate, numbers to fill","Pfeiltasten zum Navigier
 A11Y_DIFFICULTY,Difficulty selector,Schwierigkeitsauswahl
 A11Y_SEED,"Puzzle seed input, optional","Puzzle-Seed-Eingabe, optional"
 A11Y_NEW_GAME,Start new game button,Neues Spiel starten
+A11Y_HINT,"Hint: fill or correct one cell","Tipp: eine Zelle ausfuellen oder berichtigen"
 A11Y_TARGET,Target sum display,Zielsummenanzeige
 A11Y_STATUS,Game status,Spielstatus
 A11Y_GRID,"Puzzle grid, 3 by 3","Puzzleraster, 3 mal 3"
