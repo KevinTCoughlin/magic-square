@@ -28,6 +28,9 @@ const TR_A11Y_NEW_GAME := &"A11Y_NEW_GAME"
 const TR_A11Y_TARGET := &"A11Y_TARGET"
 const TR_A11Y_STATUS := &"A11Y_STATUS"
 const TR_A11Y_GRID := &"A11Y_GRID"
+const TR_HINT := &"HINT"
+const TR_HINT_USED := &"HINT_USED"
+const TR_A11Y_HINT := &"A11Y_HINT"
 
 # Target sums the game picks from (multiples of 3, see PuzzleGenerator.is_valid_target)
 const BASE_TARGETS: Array[int] = [15, 18, 21, 24, 27, 30]
@@ -45,6 +48,8 @@ var seed_input: LineEdit = $VBoxContainer/CenterContainer/GamePanel/MarginContai
 @onready
 var new_game_btn: Button = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/NewGameBtn
 @onready
+var hint_btn: Button = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/HintBtn
+@onready
 var sum_indicators: Control = $VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/SumIndicators
 
 var generator: RefCounted
@@ -53,6 +58,8 @@ var cells: Array[Node] = []
 var current_seed: int = -1
 var puzzle_start_time: float = 0.0
 var puzzle_completed: bool = false
+## Hints used on the current puzzle. A puzzle solved with hints sets no best time.
+var hints_used: int = 0
 
 # Sum indicator labels
 var row_sums: Array[Label] = []
@@ -68,6 +75,7 @@ func _ready() -> void:
 	_setup_sum_indicators()
 	_setup_focus_neighbors()
 	new_game_btn.pressed.connect(_on_new_game_pressed)
+	hint_btn.pressed.connect(use_hint)
 
 	var resumed := false
 	if GameState.has_active_session():
@@ -114,6 +122,8 @@ func _setup_accessibility() -> void:
 	difficulty_option.set_accessibility_name(tr(TR_A11Y_DIFFICULTY))
 	seed_input.set_accessibility_name(tr(TR_A11Y_SEED))
 	new_game_btn.set_accessibility_name(tr(TR_A11Y_NEW_GAME))
+	hint_btn.set_accessibility_name(tr(TR_A11Y_HINT))
+	hint_btn.tooltip_text = tr(TR_A11Y_HINT)
 	target_label.set_accessibility_name(tr(TR_A11Y_TARGET))
 	status_label.set_accessibility_name(tr(TR_A11Y_STATUS))
 	grid_container.set_accessibility_name(tr(TR_A11Y_GRID))
@@ -132,16 +142,19 @@ func _setup_focus_neighbors() -> void:
 	difficulty_option.focus_mode = Control.FOCUS_ALL
 	seed_input.focus_mode = Control.FOCUS_ALL
 	new_game_btn.focus_mode = Control.FOCUS_ALL
+	hint_btn.focus_mode = Control.FOCUS_ALL
 
-	# Set up horizontal focus flow: difficulty -> seed -> new game
+	# Set up horizontal focus flow: difficulty -> seed -> new game -> hint
 	difficulty_option.focus_neighbor_right = seed_input.get_path()
 	seed_input.focus_neighbor_left = difficulty_option.get_path()
 	seed_input.focus_neighbor_right = new_game_btn.get_path()
 	new_game_btn.focus_neighbor_left = seed_input.get_path()
+	new_game_btn.focus_neighbor_right = hint_btn.get_path()
+	hint_btn.focus_neighbor_left = new_game_btn.get_path()
 
 	# Wrap around
-	new_game_btn.focus_neighbor_right = difficulty_option.get_path()
-	difficulty_option.focus_neighbor_left = new_game_btn.get_path()
+	hint_btn.focus_neighbor_right = difficulty_option.get_path()
+	difficulty_option.focus_neighbor_left = hint_btn.get_path()
 
 
 func _setup_sum_indicators() -> void:
@@ -175,6 +188,7 @@ func _setup_sum_indicators() -> void:
 
 func _start_new_game() -> void:
 	puzzle_completed = false
+	hints_used = 0
 	puzzle_start_time = Time.get_ticks_msec() / 1000.0
 
 	var seed_val := parse_seed(seed_input.text)
@@ -218,6 +232,9 @@ func _resume_session() -> bool:
 		if not is_finite(elapsed) or elapsed < 0.0:
 			elapsed = 0.0
 	puzzle_start_time = Time.get_ticks_msec() / 1000.0 - elapsed
+
+	# Hints used so far; saves from before hints have none.
+	hints_used = parse_hint_count(session.get("hints", 0))
 
 	# Restore difficulty selection
 	for i in difficulty_option.item_count:
@@ -312,6 +329,14 @@ static func parse_seed(raw: Variant) -> int:
 	return -1
 
 
+## Read a saved hint count: a whole number from 0 to GameState.MAX_COUNT.
+## Anything else, including a missing count (saves from before hints), is 0.
+static func parse_hint_count(raw: Variant) -> int:
+	if _is_whole_number(raw) and raw >= 0 and raw <= GameState.MAX_COUNT:
+		return int(raw)
+	return 0
+
+
 static func _is_whole_number(value: Variant) -> bool:
 	if value is int:
 		return true
@@ -353,7 +378,9 @@ func _save_current_session() -> void:
 	# The puzzle's difficulty, not the menu's: the menu picks the next game.
 	var difficulty: int = current_puzzle.difficulty
 	var elapsed := Time.get_ticks_msec() / 1000.0 - puzzle_start_time
-	GameState.save_session(current_puzzle, current_grid, current_seed, difficulty, elapsed)
+	GameState.save_session(
+		current_puzzle, current_grid, current_seed, difficulty, elapsed, hints_used
+	)
 
 
 func _update_display() -> void:
@@ -383,7 +410,7 @@ func _update_display() -> void:
 			if not puzzle_completed:
 				puzzle_completed = true
 				var elapsed := (Time.get_ticks_msec() / 1000.0) - puzzle_start_time
-				GameState.record_completion(current_puzzle.difficulty, elapsed)
+				GameState.record_completion(current_puzzle.difficulty, elapsed, hints_used)
 		else:
 			status_label.text = tr(TR_STATUS_WRONG)
 			status_label.add_theme_color_override(&"font_color", Color(0.9, 0.4, 0.3))
@@ -395,6 +422,9 @@ func _update_display() -> void:
 		status_label.remove_theme_color_override(&"font_color")
 		for cell in cells:
 			cell.clear_highlight()
+
+	hint_btn.text = tr(TR_HINT_USED) % hints_used if hints_used > 0 else tr(TR_HINT)
+	hint_btn.disabled = puzzle_completed
 
 
 func _update_sum_indicators(grid: Array[int], target: int) -> void:
@@ -443,6 +473,25 @@ func _on_new_game_pressed() -> void:
 	_start_new_game()
 
 
+## Fill or correct one cell (see PuzzleGenerator.find_hint) and move focus to it.
+## Returns false, using no hint, if the puzzle is already solved.
+func use_hint() -> bool:
+	if puzzle_completed or current_puzzle.is_empty() or cells.size() != 9:
+		return false
+	var grid: Array[int] = []
+	for cell in cells:
+		grid.append(cell.get_value())
+	var hint := PuzzleGen.find_hint(current_puzzle, grid)
+	if hint.is_empty():
+		return false
+	hints_used += 1
+	var cell: Node = cells[hint.index]
+	# Saves the session, or records the completion if this solves the puzzle.
+	cell.set_value(hint.value)
+	cell.input.grab_focus()
+	return true
+
+
 ## Load a puzzle from a PuzzleConfig resource file.
 func load_puzzle_from_resource(config: Resource) -> void:
 	if not config or not config.is_valid():
@@ -450,6 +499,7 @@ func load_puzzle_from_resource(config: Resource) -> void:
 		return
 
 	puzzle_completed = false
+	hints_used = 0
 	puzzle_start_time = Time.get_ticks_msec() / 1000.0
 	current_seed = -1
 	current_puzzle = config.to_puzzle_dict()

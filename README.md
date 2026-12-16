@@ -43,6 +43,7 @@ just watch
 - **Difficulty Levels** - Easy (2-3 hidden), Medium (4-5), Hard (6-7 hidden cells)
 - **Seeded Puzzles** - Enter a seed for reproducible puzzles
 - **Real-time Feedback** - Sum indicators show progress with color coding
+- **Hints** - The Hint button fills one empty cell with a number that keeps the puzzle solvable, or corrects a wrong entry first. Hints never give a wrong number, and repeated hints finish the puzzle. A puzzle solved with hints counts as completed but sets no best time
 - **Save/Resume** - Game state persists between sessions
 - **Localization** - English and German translations (TranslationServer)
 - **Accessibility** - Screen reader support (AccessKit), keyboard navigation, high contrast theme
@@ -54,6 +55,7 @@ just watch
 | Arrow Keys | Move to the next editable cell (stops at the grid edge) |
 | Numbers | Enter values |
 | Tab | Cycle focus |
+| Hint button | Fill or correct one cell (focus moves to it) |
 | Esc | Quit |
 
 ## Project Structure

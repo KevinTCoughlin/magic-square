@@ -49,8 +49,14 @@ static func _default_settings() -> Dictionary:
 
 ## Save current session (puzzle in progress).
 ## The seed is stored as a string: JSON numbers are doubles and lose precision above 2^53.
+## 'hints' (hints used on this puzzle) is optional: saves from before hints lack it.
 func save_session(
-	puzzle: Dictionary, grid: Array[int], seed_value: int, difficulty: int, elapsed: float = 0.0
+	puzzle: Dictionary,
+	grid: Array[int],
+	seed_value: int,
+	difficulty: int,
+	elapsed: float = 0.0,
+	hints: int = 0
 ) -> void:
 	session = {
 		"puzzle": puzzle,
@@ -58,6 +64,7 @@ func save_session(
 		"seed": str(seed_value),
 		"difficulty": difficulty,
 		"elapsed": elapsed,
+		"hints": hints,
 	}
 	_has_active_session = true
 	save_state()
@@ -75,17 +82,15 @@ func has_active_session() -> bool:
 	return _has_active_session and not session.is_empty()
 
 
-## Record a completed puzzle
-func record_completion(difficulty: int, time_seconds: float) -> void:
+## Record a completed puzzle. A puzzle solved with hints counts as completed
+## but sets no best time.
+func record_completion(difficulty: int, time_seconds: float, hints: int = 0) -> void:
 	stats.completed += 1
 
 	var difficulty_key := str(difficulty)
-	if not stats.best_times.has(difficulty_key):
+	var best: Variant = stats.best_times.get(difficulty_key)
+	if hints == 0 and (best == null or time_seconds < best):
 		stats.best_times[difficulty_key] = time_seconds
-	else:
-		var current_best: float = stats.best_times[difficulty_key]
-		if time_seconds < current_best:
-			stats.best_times[difficulty_key] = time_seconds
 
 	clear_session()
 

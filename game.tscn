@@ -78,6 +78,10 @@ alignment = 1
 layout_mode = 2
 text = "New Game"
 
+[node name="HintBtn" type="Button" parent="VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer/HBoxContainer"]
+layout_mode = 2
+text = "Hint"
+
 [node name="HSeparator" type="HSeparator" parent="VBoxContainer/CenterContainer/GamePanel/MarginContainer/VBoxContainer"]
 layout_mode = 2
 

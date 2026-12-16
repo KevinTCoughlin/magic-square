@@ -330,3 +330,90 @@ func test_arrow_keys_skip_given_cells() -> void:
 	assert_eq(get_viewport().gui_get_focus_owner(), game.cells[2].input, "No wrap at row end")
 	game.cells[0]._navigate(0, 1)
 	assert_eq(get_viewport().gui_get_focus_owner(), game.cells[6].input, "Down skips given cell")
+
+
+func test_hint_fills_a_cell_and_counts() -> void:
+	var game := _new_game(42, 1)
+	var puzzle: Dictionary = game.current_puzzle
+	assert_eq(game.hint_btn.text, tr(&"HINT"))
+	assert_true(game.use_hint(), "a hint on a new puzzle")
+	var filled := -1
+	for i in 9:
+		if not puzzle.visible_mask[i] and game.cells[i].get_value() != 0:
+			filled = i
+	assert_ne(filled, -1, "the hint filled a cell")
+	assert_eq(game.cells[filled].get_value(), puzzle.solution[filled])
+	assert_eq(game.cells[filled].input.text, str(puzzle.solution[filled]))
+	assert_eq(game.hints_used, 1)
+	assert_eq(game.hint_btn.text, tr(&"HINT_USED") % 1)
+	assert_eq(GameState.session.hints, 1, "the hint count is saved")
+	assert_eq(int(GameState.session.grid[filled]), puzzle.solution[filled], "the hint is saved")
+
+
+func test_hint_corrects_a_wrong_entry() -> void:
+	var game := _new_game(42, 2)
+	var puzzle: Dictionary = game.current_puzzle
+	var last := -1
+	for i in 9:
+		if not puzzle.visible_mask[i]:
+			last = i
+	_type(game, last, "99" if puzzle.solution[last] != 99 else "98")
+	assert_true(game.use_hint())
+	assert_eq(game.cells[last].get_value(), puzzle.solution[last], "the wrong entry is corrected")
+
+
+func test_hints_solve_but_set_no_best_time() -> void:
+	var game := _new_game(7, 0)
+	var hidden: int = game.current_puzzle.visible_mask.count(false)
+	for i in hidden:
+		assert_true(game.use_hint(), "hint %d" % (i + 1))
+	assert_true(game.puzzle_completed, "hints solve the puzzle")
+	assert_eq(game.hints_used, hidden)
+	assert_eq(GameState.stats.completed, 1, "a hinted solve counts as completed")
+	assert_eq(GameState.stats.best_times, {}, "a hinted solve sets no best time")
+	assert_false(game.use_hint(), "no hint on a solved puzzle")
+	assert_eq(game.hints_used, hidden, "no hint used on a solved puzzle")
+	assert_true(game.hint_btn.disabled, "the hint button is off once solved")
+
+	game._start_new_game()
+	assert_eq(game.hints_used, 0, "a new game starts with no hints used")
+	assert_false(game.hint_btn.disabled)
+	assert_eq(game.hint_btn.text, tr(&"HINT"))
+	_enter_solution(game)
+	assert_true(GameState.stats.best_times.has("0"), "an unhinted solve sets a best time")
+
+
+func test_hint_count_resumes() -> void:
+	var game := _new_game(42, 1)
+	game.use_hint()
+	game.use_hint()
+	var grid: Array[int] = []
+	for cell: Node in game.cells:
+		grid.append(cell.get_value())
+	game._save_progress()
+	game.free()
+	GameState.session = {}
+	GameState.load_state()
+	var resumed := _spawn()
+	assert_eq(resumed.hints_used, 2, "the hint count resumes")
+	assert_eq(resumed.hint_btn.text, tr(&"HINT_USED") % 2)
+	var resumed_grid: Array[int] = []
+	for cell: Node in resumed.cells:
+		resumed_grid.append(cell.get_value())
+	assert_eq(resumed_grid, grid, "hinted cells resume")
+
+
+func test_saves_from_before_hints_resume_with_none() -> void:
+	# _valid_session has no "hints": the shape saves had before hints.
+	_set_session(_valid_session())
+	var game := _spawn()
+	assert_eq(game.current_puzzle.solution, [2, 7, 6, 9, 5, 1, 4, 3, 8], "the old save resumes")
+	assert_eq(game.hints_used, 0)
+	assert_true(game.use_hint(), "hints work on an old save")
+	assert_true(game.puzzle_completed, "the one hidden cell left is filled")
+	assert_eq(game.cells[4].get_value(), 5)
+	for bad: Variant in [-1.0, 2.5, "3", null, [], INF, 1e300]:
+		_set_session(_valid_session({"hints": bad}))
+		var bad_game := _spawn()
+		assert_eq(bad_game.hints_used, 0, "hints %s resume as 0" % [bad])
+		bad_game.free()

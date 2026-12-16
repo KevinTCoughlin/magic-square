@@ -91,6 +91,116 @@ static func has_unique_solution(visible_mask: Array[bool]) -> bool:
 	return pairs.size() >= 2
 
 
+## Every magic square with sum target_sum whose cells are all 1-99 (values a
+## player can enter) and that has each nonzero value of known (0 = unknown), in
+## a fixed order. Uses the (a, b) form in has_unique_solution: the center is
+## target_sum / 3, and a and b run over the values that keep the corners in range.
+static func matching_squares(target_sum: int, known: Array[int]) -> Array[Array]:
+	var squares: Array[Array] = []
+	if target_sum % 3 != 0:
+		return squares
+	var c := target_sum / 3
+	if known[4] != 0 and known[4] != c:
+		return squares
+	var reach := mini(c - 1, 99 - c)
+	for a in range(-reach, reach + 1):
+		# Cells 0 and 8 depend on a alone.
+		if known[0] != 0 and known[0] != c + a or known[8] != 0 and known[8] != c - a:
+			continue
+		for b in range(-reach, reach + 1):
+			var square: Array[int] = [
+				c + a,
+				c - a - b,
+				c + b,
+				c - a + b,
+				c,
+				c + a - b,
+				c - b,
+				c + a + b,
+				c - a,
+			]
+			var fits := true
+			for i in 9:
+				if square[i] < 1 or square[i] > 99 or known[i] != 0 and known[i] != square[i]:
+					fits = false
+					break
+			if fits:
+				squares.append(square)
+	return squares
+
+
+## The next hint for a board: {"index": cell, "value": number}, or {} when the
+## board is already solved. grid is the board (0 = empty), with the puzzle's
+## visible cells holding their solution values as the game shows them.
+## A hint never makes a winnable board unwinnable:
+## - If the entries fit a square that keeps the visible cells, the hint fills the
+##   first empty cell from one: the puzzle's own solution if it fits, else the
+##   first such square (a puzzle may have several answers).
+## - Otherwise some entry is wrong, and the hint corrects the first entry that
+##   the square agreeing with the most entries disagrees with (the puzzle's own
+##   solution on a tie), so repeated hints solve the board.
+static func find_hint(puzzle: Dictionary, grid: Array[int]) -> Dictionary:
+	# assign() also takes untyped arrays (a puzzle built by hand).
+	var solution: Array[int] = []
+	solution.assign(puzzle.solution)
+	var visible_mask: Array[bool] = []
+	visible_mask.assign(puzzle.visible_mask)
+	var target_sum: int = puzzle.target_sum
+	if not grid.has(0) and validate_solution(grid, target_sum).valid:
+		return {}
+
+	var givens: Array[int] = []
+	var known: Array[int] = []
+	for i in 9:
+		givens.append(solution[i] if visible_mask[i] else 0)
+		known.append(solution[i] if visible_mask[i] else grid[i])
+
+	var answer: Array[int] = []
+	if _agrees(solution, known):
+		answer = solution
+	else:
+		var fitting := matching_squares(target_sum, known)
+		if not fitting.is_empty():
+			answer.assign(fitting[0])
+	if not answer.is_empty():
+		for i in 9:
+			if not visible_mask[i] and grid[i] == 0:
+				return {"index": i, "value": answer[i]}
+		return {}
+
+	# Some entry is wrong: aim for the square that keeps the most entries.
+	answer = solution
+	var best := _count_agreeing(solution, grid, visible_mask)
+	for square: Array in matching_squares(target_sum, givens):
+		var candidate: Array[int] = []
+		candidate.assign(square)
+		var agreeing := _count_agreeing(candidate, grid, visible_mask)
+		if agreeing > best:
+			answer = candidate
+			best = agreeing
+	for i in 9:
+		if not visible_mask[i] and grid[i] != 0 and grid[i] != answer[i]:
+			return {"index": i, "value": answer[i]}
+	return {}
+
+
+## True if square has every nonzero value of known.
+static func _agrees(square: Array[int], known: Array[int]) -> bool:
+	for i in 9:
+		if known[i] != 0 and known[i] != square[i]:
+			return false
+	return true
+
+
+## How many of the player's entries (nonzero hidden cells of grid) square has.
+static func _count_agreeing(square: Array[int], grid: Array[int], visible_mask: Array[bool]) -> int:
+	var count := 0
+	for i in 9:
+		if not visible_mask[i] and grid[i] != 0 and grid[i] == square[i]:
+			count += 1
+	return count
+
+
 ## Generate a valid 3x3 magic square with the given target sum.
 ## Magic constant for 3x3 using numbers 1-9 is 15.
 ## We scale/shift to achieve different target sums.
