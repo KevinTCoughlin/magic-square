@@ -107,6 +107,23 @@ theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 8
 columns = 3
 
+[node name="EditButtons" type="HBoxContainer" parent="VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="UndoBtn" type="Button" parent="VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/EditButtons"]
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+disabled = true
+text = "Undo"
+
+[node name="RedoBtn" type="Button" parent="VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/EditButtons"]
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+disabled = true
+text = "Redo"
+
 [node name="SumIndicators" type="HFlowContainer" parent="VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer"]
 layout_mode = 2
 alignment = 1

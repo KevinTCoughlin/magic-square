@@ -95,8 +95,10 @@ func has_active_session() -> bool:
 ## Record a completed puzzle. A puzzle solved with hints counts as completed
 ## but sets no best time. Returns true if the time is a new best for the
 ## difficulty (the first unhinted solve of a difficulty is one).
+## A time that is negative, infinite or not a number (never measured by the
+## game's monotonic clock) also counts the solve but sets no best time.
 func record_completion(difficulty: int, time_seconds: float, hints: int = 0) -> bool:
-	stats.completed += 1
+	stats.completed = _bump(stats.completed)
 
 	var difficulty_key := str(difficulty)
 	_count(stats.completed_by_difficulty, difficulty_key)
@@ -104,7 +106,8 @@ func record_completion(difficulty: int, time_seconds: float, hints: int = 0) -> 
 		_count(stats.hinted_by_difficulty, difficulty_key)
 
 	var best := get_best_time(difficulty)
-	var new_best := hints == 0 and (best < 0.0 or time_seconds < best)
+	var measured := is_finite(time_seconds) and time_seconds >= 0.0
+	var new_best := hints == 0 and measured and (best < 0.0 or time_seconds < best)
 	if new_best:
 		stats.best_times[difficulty_key] = time_seconds
 
@@ -113,7 +116,13 @@ func record_completion(difficulty: int, time_seconds: float, hints: int = 0) -> 
 
 
 static func _count(counts: Dictionary, key: String) -> void:
-	counts[key] = int(counts.get(key, 0)) + 1
+	counts[key] = _bump(counts.get(key, 0))
+
+
+## A count plus one, held at MAX_COUNT: a larger count would not load back
+## (see _merge_stats), so a win at the cap would reset the count to 0.
+static func _bump(count: Variant) -> int:
+	return mini(int(count), MAX_COUNT - 1) + 1
 
 
 ## The best time in seconds for a difficulty, or -1.0 if it has none.
@@ -134,7 +143,7 @@ func get_hinted_count(difficulty: int) -> int:
 
 ## Record a puzzle attempt (started but not necessarily completed)
 func record_attempt() -> void:
-	stats.attempted += 1
+	stats.attempted = _bump(stats.attempted)
 	save_state()
 
 
@@ -165,7 +174,9 @@ func save_state() -> void:
 	if not file:
 		push_warning("GameState: Failed to save state to %s" % tmp_path)
 		return
-	var written := file.store_string(JSON.stringify(data, "\t"))
+	# Full precision: by default floats keep 14 digits, so a best time could
+	# read differently after a relaunch (59.99999999999999 s as 01:00).
+	var written := file.store_string(JSON.stringify(data, "\t", true, true))
 	file.close()
 	if not written:
 		push_warning("GameState: Failed to write %s" % tmp_path)

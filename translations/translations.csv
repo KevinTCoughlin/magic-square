@@ -44,3 +44,7 @@ RESULT_HINTED_BEST,"Time %s - solved with hints, so no best time (best %s)","Zei
 A11Y_STATS,"Stats: show or hide best times and solve counts","Statistik: Bestzeiten und Loesungen ein- oder ausblenden"
 A11Y_STATS_PANEL,"Best times and solve counts by difficulty","Bestzeiten und Loesungen nach Schwierigkeit"
 A11Y_RESULT,Your time,Deine Zeit
+UNDO,Undo,Rueckgaengig
+REDO,Redo,Wiederholen
+A11Y_UNDO,"Undo: take back the last change to a cell","Rueckgaengig: die letzte Aenderung an einer Zelle zuruecknehmen"
+A11Y_REDO,"Redo: put back the change you undid","Wiederholen: die zurueckgenommene Aenderung wiederherstellen"

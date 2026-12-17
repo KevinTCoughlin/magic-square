@@ -5,10 +5,12 @@ extends GutTest
 ## missing fields, loads it, and checks what the game does with it next:
 ## counts never go negative or stop growing, best times stay finite, a seed is
 ## resumed only as the number saved, a hint count only as the number saved or
-## 0, and a resumed puzzle is a magic square.
+## 0, a resumed puzzle is a magic square, and what is saved next loads back
+## unchanged. Some cases also boot the game on the save.
 ## FUZZ_SAVES sets the number of cases (default 300), FUZZ_SEED the generator.
 
 const Game := preload("res://game.gd")
+const GameScene := preload("res://game.tscn")
 const PuzzleGen := preload("res://puzzle_generator.gd")
 const TEST_SAVE_PATH := "user://gut_test_save_fuzz.json"
 const VALUES: Array[String] = [
@@ -169,9 +171,54 @@ func _check(doc: String) -> void:
 	var completed_medium := GameState.get_completed_count(1)
 	GameState.record_attempt()
 	GameState.record_completion(1, 1.0)
-	assert_gt(GameState.get_completed_count(1), completed_medium, "a win counts, from %s" % doc)
-	assert_gt(GameState.stats.completed, completed, "completed after a win, from %s" % doc)
-	assert_gt(GameState.stats.attempted, attempted, "attempted after a game, from %s" % doc)
+	assert_true(
+		(
+			GameState.get_completed_count(1) > completed_medium
+			or completed_medium == GameState.MAX_COUNT
+		),
+		"a win counts, from %s" % doc
+	)
+	# Counts grow, or stay at the limit a save can hold.
+	assert_true(
+		GameState.stats.completed > completed or completed == GameState.MAX_COUNT,
+		"completed after a win, from %s" % doc
+	)
+	assert_true(
+		GameState.stats.attempted > attempted or attempted == GameState.MAX_COUNT,
+		"attempted after a game, from %s" % doc
+	)
+
+	# Relaunch: what was just saved loads back with nothing lost, even at the
+	# limit (a count past MAX_COUNT would load as 0).
+	var saved := GameState.stats.duplicate(true)
+	GameState.load_state()
+	for key: String in ["completed", "attempted"]:
+		assert_eq(GameState.stats[key], saved[key], "%s after a relaunch, from %s" % [key, doc])
+	assert_eq(GameState.stats.best_times, saved.best_times, "best times reload, from %s" % doc)
+	for field: String in ["completed_by_difficulty", "hinted_by_difficulty"]:
+		assert_eq(GameState.stats[field], saved[field], "%s reloads, from %s" % [field, doc])
+
+
+## Boot the game on a loaded save: it starts or resumes a playable puzzle in
+## any locale the save names, and logs no engine error (checked by GUT).
+func _boot(doc: String) -> void:
+	_load(doc)
+	var game: Node = GameScene.instantiate()
+	add_child(game)
+	assert_eq(game.cells.size(), 9, "9 cells from %s" % doc)
+	assert_true(
+		(
+			PuzzleGen
+			. validate_solution(game.current_puzzle.solution, game.current_puzzle.target_sum)
+			. valid
+		),
+		"a magic square from %s" % doc
+	)
+	assert_ne(TranslationServer.get_locale(), "", "a locale from %s" % doc)
+	assert_true(game.undo_btn.disabled, "no undo history on boot, from %s" % doc)
+	remove_child(game)
+	game.free()
+	TranslationServer.set_locale("en")
 
 
 func test_random_saves() -> void:
@@ -180,5 +227,15 @@ func test_random_saves() -> void:
 	rng.seed = int(OS.get_environment("FUZZ_SEED")) if OS.has_environment("FUZZ_SEED") else 20261214
 	for i in cases:
 		_check(_document(rng))
+		if is_failing():
+			return
+
+
+func test_random_saves_boot() -> void:
+	var cases := int(OS.get_environment("FUZZ_SAVES")) if OS.has_environment("FUZZ_SAVES") else 300
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(OS.get_environment("FUZZ_SEED")) if OS.has_environment("FUZZ_SEED") else 20261217
+	for i in maxi(1, cases / 5):
+		_boot(_document(rng))
 		if is_failing():
 			return
