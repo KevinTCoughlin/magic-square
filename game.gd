@@ -3,6 +3,7 @@ extends Control
 const CellScene := preload("res://cell.tscn")
 const PuzzleGen := preload("res://puzzle_generator.gd")
 const PuzzleConfig := preload("res://resources/puzzle_config.gd")
+const UndoHistory := preload("res://undo_history.gd")
 ## The largest seed, as text.
 const MAX_SEED_TEXT := "9223372036854775807"
 
@@ -46,6 +47,10 @@ const TR_RESULT_HINTED_BEST := &"RESULT_HINTED_BEST"
 const TR_A11Y_STATS := &"A11Y_STATS"
 const TR_A11Y_STATS_PANEL := &"A11Y_STATS_PANEL"
 const TR_A11Y_RESULT := &"A11Y_RESULT"
+const TR_UNDO := &"UNDO"
+const TR_REDO := &"REDO"
+const TR_A11Y_UNDO := &"A11Y_UNDO"
+const TR_A11Y_REDO := &"A11Y_REDO"
 
 ## Difficulties in the order the stats view lists them, with their names.
 const STATS_DIFFICULTIES: Array[int] = [
@@ -76,6 +81,10 @@ var sum_indicators: Control = $VBoxContainer/CenterContainer/Panels/GamePanel/Ma
 var stats_btn: Button = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/StatsBtn
 @onready
 var result_label: Label = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/ResultLabel
+@onready
+var undo_btn: Button = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/EditButtons/UndoBtn
+@onready
+var redo_btn: Button = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/EditButtons/RedoBtn
 @onready var stats_panel: Control = $VBoxContainer/CenterContainer/Panels/StatsPanel
 @onready
 var stats_title: Label = $VBoxContainer/CenterContainer/Panels/StatsPanel/MarginContainer/VBoxContainer/StatsTitle
@@ -94,6 +103,13 @@ var puzzle_start_time: float = 0.0
 var puzzle_completed: bool = false
 ## Hints used on the current puzzle. A puzzle solved with hints sets no best time.
 var hints_used: int = 0
+## Undo and redo of cell edits on the current puzzle (not saved: a resumed
+## puzzle starts with none).
+var history := UndoHistory.new()
+## Each cell's value as last seen, to record what an edit changed it from.
+var _last_values: Array[int] = []
+## True while undo or redo puts a value in a cell, so that is not recorded.
+var _applying_history := false
 
 # Sum indicator labels
 var row_sums: Array[Label] = []
@@ -114,6 +130,8 @@ func _ready() -> void:
 	new_game_btn.pressed.connect(_on_new_game_pressed)
 	hint_btn.pressed.connect(use_hint)
 	stats_btn.toggled.connect(_on_stats_toggled)
+	undo_btn.pressed.connect(undo)
+	redo_btn.pressed.connect(redo)
 
 	var resumed := false
 	if GameState.has_active_session():
@@ -126,8 +144,18 @@ func _ready() -> void:
 
 
 func _apply_locale() -> void:
-	var locale: Variant = GameState.get_setting("locale", "en")
-	TranslationServer.set_locale(locale if locale is String else "en")
+	TranslationServer.set_locale(locale_or_default(GameState.get_setting("locale", "en")))
+
+
+## A saved locale, or "en" if it is not a usable one: the engine logs an error
+## for a locale that reads as empty (such as "" or "-3"). Unknown locales are
+## kept (the engine falls back to en).
+static func locale_or_default(raw: Variant) -> String:
+	if raw is String:
+		var locale: String = raw
+		if not TranslationServer.standardize_locale(locale.strip_edges()).is_empty():
+			return locale
+	return "en"
 
 
 func _apply_theme() -> void:
@@ -169,6 +197,12 @@ func _setup_accessibility() -> void:
 	stats_btn.tooltip_text = tr(TR_A11Y_STATS)
 	stats_panel.set_accessibility_name(tr(TR_A11Y_STATS_PANEL))
 	result_label.set_accessibility_name(tr(TR_A11Y_RESULT))
+	undo_btn.text = tr(TR_UNDO)
+	undo_btn.set_accessibility_name(tr(TR_A11Y_UNDO))
+	undo_btn.tooltip_text = tr(TR_A11Y_UNDO)
+	redo_btn.text = tr(TR_REDO)
+	redo_btn.set_accessibility_name(tr(TR_A11Y_REDO))
+	redo_btn.tooltip_text = tr(TR_A11Y_REDO)
 
 
 func _setup_difficulty_options() -> void:
@@ -382,6 +416,7 @@ func _resume_session() -> bool:
 			if cells[i].is_editable and value > 0 and value <= 99:
 				cells[i].input.text = str(value)
 				cells[i].current_value = value
+	_snapshot_values()
 
 	_update_display()
 	return true
@@ -480,6 +515,7 @@ func _setup_grid() -> void:
 		var cell := CellScene.instantiate()
 		cell.value_changed.connect(_on_cell_value_changed)
 		grid_container.add_child(cell)
+		cell.input.focus_exited.connect(history.seal)
 		cells.append(cell)
 
 	# Reset all cells with new puzzle data
@@ -487,9 +523,21 @@ func _setup_grid() -> void:
 		var cell: Node = cells[i]
 		cell.clear_highlight()
 		cell.setup(i, current_puzzle.solution[i], not current_puzzle.visible_mask[i])
+	history.clear()
+	_snapshot_values()
 
 
-func _on_cell_value_changed(_cell_index: int, _new_value: int) -> void:
+func _snapshot_values() -> void:
+	_last_values.clear()
+	for cell in cells:
+		_last_values.append(cell.get_value())
+
+
+func _on_cell_value_changed(cell_index: int, new_value: int) -> void:
+	if not _applying_history and cell_index < _last_values.size():
+		history.record(cell_index, _last_values[cell_index], new_value)
+	if cell_index < _last_values.size():
+		_last_values[cell_index] = new_value
 	_update_display()
 	if not puzzle_completed:
 		_save_current_session()
@@ -554,6 +602,8 @@ func _update_display() -> void:
 
 	hint_btn.text = tr(TR_HINT_USED) % hints_used if hints_used > 0 else tr(TR_HINT)
 	hint_btn.disabled = puzzle_completed
+	undo_btn.disabled = puzzle_completed or not history.can_undo()
+	redo_btn.disabled = puzzle_completed or not history.can_redo()
 	result_label.visible = puzzle_completed
 
 
@@ -616,9 +666,44 @@ func use_hint() -> bool:
 		return false
 	hints_used += 1
 	var cell: Node = cells[hint.index]
+	# A hint is its own undo entry; undoing it keeps the hint counted.
+	history.seal()
 	# Saves the session, or records the completion if this solves the puzzle.
 	cell.set_value(hint.value)
+	history.seal()
 	cell.input.grab_focus()
+	return true
+
+
+## Undo the last cell edit (or hint; the hint stays counted) and move focus to
+## that cell. Returns false if there is nothing to undo or the puzzle is solved.
+func undo() -> bool:
+	return _apply_history(history.undo() if _can_edit() else {})
+
+
+## Redo the last undone edit and move focus to that cell. Returns false if there
+## is nothing to redo or the puzzle is solved.
+func redo() -> bool:
+	return _apply_history(history.redo() if _can_edit() else {})
+
+
+func _can_edit() -> bool:
+	return not puzzle_completed and not current_puzzle.is_empty() and cells.size() == 9
+
+
+func _apply_history(change: Dictionary) -> bool:
+	if change.is_empty():
+		return false
+	var cell: Node = cells[change.index]
+	_applying_history = true
+	# Saves the session. Undo and redo only return to boards already seen, and
+	# a solved board ends the puzzle, so they never solve it.
+	cell.set_value(change.value)
+	_applying_history = false
+	cell.input.grab_focus()
+	# grab_focus may seal through focus_exited; seal anyway so the next typing
+	# in this cell is its own entry.
+	history.seal()
 	return true
 
 
@@ -648,7 +733,16 @@ func load_puzzle_from_resource(config: Resource) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+	# Save the clock when the game goes to the background or loses focus too,
+	# so a process killed there (no close request) keeps the time spent.
+	if (
+		what
+		in [
+			NOTIFICATION_WM_CLOSE_REQUEST,
+			NOTIFICATION_APPLICATION_PAUSED,
+			NOTIFICATION_APPLICATION_FOCUS_OUT,
+		]
+	):
 		_save_progress()
 
 
@@ -662,3 +756,21 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		_save_progress()
 		get_tree().quit()
+	elif event.is_action_pressed("ui_redo", true) and _owns_undo_keys():
+		redo()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_undo", true) and _owns_undo_keys():
+		undo()
+		get_viewport().set_input_as_handled()
+
+
+## Undo keys go to the board unless another text field (the seed) has focus,
+## which keeps its own undo.
+func _owns_undo_keys() -> bool:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is LineEdit:
+		for cell in cells:
+			if cell.input == focused:
+				return true
+		return false
+	return true

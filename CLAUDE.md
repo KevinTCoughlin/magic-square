@@ -17,6 +17,7 @@ just setup    # Install dev deps
 ├── game.gd / game.tscn      # Main controller, UI
 ├── cell.gd / cell.tscn      # Grid cell (input/display)
 ├── puzzle_generator.gd      # Magic square generation
+├── undo_history.gd          # Undo/redo stack of cell edits
 ├── globals/game_state.gd    # Autoload: persistence, stats, settings
 ├── resources/puzzle_config.gd  # Custom Resource for puzzles
 ├── themes/                  # Default + high contrast themes
@@ -101,6 +102,26 @@ cells 1-99 that keeps the known cells, using the center = target / 3 form.
 - The session saves `hints` (optional, old saves resume with 0); a hinted solve
   counts as completed but sets no best time.
 
+## Undo and Redo
+
+`undo_history.gd` (RefCounted, preloaded as `UndoHistory`) holds entries of
+`{index, before, after}`. `record()` merges typing in the same cell into one
+entry until `seal()`; the game seals when a cell's input loses focus and around
+a hint, and `undo()`/`redo()` always seal. A no-op change is not recorded, a
+merged entry typed back to its start is dropped, a new change clears redo, and
+at most `MAX_ENTRIES` (500) are kept.
+
+- `Game.undo()` / `Game.redo()` (buttons `UndoBtn`/`RedoBtn` in `EditButtons`,
+  keys `ui_undo` / `ui_redo` in `_input`) apply the change through
+  `Cell.set_value` with `_applying_history` set, so it saves but is not
+  recorded. Focus moves to the cell.
+- Disabled once solved. Undo/redo only revisit boards already seen and a solved
+  board ends the puzzle, so they can't solve one.
+- An undone hint stays counted. The history is not saved: new, resumed and
+  resource puzzles start empty (`_setup_grid` clears it, `_last_values` is
+  re-snapshotted after a resume restores entries).
+- The undo keys go to the board unless the seed `LineEdit` has focus.
+
 ## Stats and Best Times
 
 `GameState.stats` holds the totals `completed` and `attempted`, plus
@@ -110,7 +131,14 @@ before them load with none, so their sum can be below `completed`), and
 `SAVE_VERSION` stays 1.
 
 - `record_completion(difficulty, seconds, hints)` returns true for a new best.
-  A hinted solve counts (and counts as hinted) but sets no best time.
+  A hinted solve counts (and counts as hinted) but sets no best time; so does a
+  negative, infinite or NaN time.
+- Counts saturate at `MAX_COUNT` (`_bump`): a larger one would not load back.
+- Saves are written with `JSON.stringify(..., full_precision = true)` so best
+  times and elapsed reload exactly.
+- The game saves the session on close, `NOTIFICATION_APPLICATION_PAUSED` and
+  `NOTIFICATION_APPLICATION_FOCUS_OUT`, so a killed process keeps the clock.
+  The clock keeps running while unfocused.
 - `get_best_time` (-1.0 if none), `get_completed_count`, `get_hinted_count`.
 - `Game.format_time` gives mm:ss, or h:mm:ss from an hour up.
   `Game.result_text` builds the win line under the status ("New best!").
@@ -191,7 +219,8 @@ After significant changes, verify README reflects:
 - [x] Resource files for puzzle definitions
 - [x] Hints that never give a wrong number (exhaustive over every generatable puzzle, seeded over random boards)
 - [x] Best times on the win line ("New best!") and a stats view per difficulty
-- [x] Unit tests via GUT framework (87 tests; property tests of loading saves, generated puzzles and hints against brute-force oracles, and random play; seeded puzzles pinned by fingerprint. FUZZ_SAVES, FUZZ_PUZZLES, FUZZ_STEPS and FUZZ_SEED run more cases)
+- [x] Undo/redo of cell edits and hints (buttons and Ctrl+Z / Ctrl+Y)
+- [x] Unit tests via GUT framework (121 tests; property tests of loading saves (and booting on them), generated puzzles and hints against brute-force oracles, undo/redo against a model of the board, and random play; seeded puzzles pinned by fingerprint. FUZZ_SAVES, FUZZ_PUZZLES, FUZZ_STEPS and FUZZ_SEED run more cases)
 - [x] Localization support (en, de)
 - [x] Accessibility (screen reader, high contrast)
 - [x] Devcontainer / Codespaces support
