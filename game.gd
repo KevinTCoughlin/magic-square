@@ -664,7 +664,7 @@ func use_hint() -> bool:
 	var hint := PuzzleGen.find_hint(current_puzzle, grid)
 	if hint.is_empty():
 		return false
-	hints_used += 1
+	hints_used = mini(hints_used + 1, GameState.MAX_COUNT)
 	var cell: Node = cells[hint.index]
 	# A hint is its own undo entry; undoing it keeps the hint counted.
 	history.seal()
