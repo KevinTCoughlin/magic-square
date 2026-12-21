@@ -309,3 +309,11 @@ func test_random_play_matches_a_model() -> void:
 		assert_eq(game.redo_btn.disabled, at == boards.size() - 1, "redo button after %s" % [trail])
 		if is_failing():
 			return
+
+
+func test_hint_count_at_cap() -> void:
+	var game := _new_game(42, 1)
+	game.hints_used = GameState.MAX_COUNT
+	assert_true(game.use_hint())
+	assert_eq(game.hints_used, GameState.MAX_COUNT)
+	assert_eq(game.parse_hint_count(GameState.session.hints), GameState.MAX_COUNT)
