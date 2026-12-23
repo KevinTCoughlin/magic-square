@@ -254,6 +254,8 @@ func test_bad_grid_and_elapsed_values_are_ignored() -> void:
 
 func test_parse_seed() -> void:
 	assert_eq(Game.parse_seed("9223372036854775807"), 9223372036854775807)
+	assert_eq(Game.parse_seed(9223372036854775807), 9223372036854775807)
+	assert_eq(Game.parse_seed(9223372036854775296), 9223372036854775296)
 	assert_eq(Game.parse_seed("42"), 42)
 	assert_eq(Game.parse_seed(42.0), 42, "Older saves stored the seed as a number")
 	assert_eq(Game.parse_seed(-1), -1)
