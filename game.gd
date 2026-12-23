@@ -484,6 +484,8 @@ static func parse_seed(raw: Variant) -> int:
 		):
 			return -1
 		return int(text)
+	if raw is int:
+		return raw if raw >= 0 else -1
 	if _is_whole_number(raw) and raw >= 0 and raw < 9223372036854775808.0:
 		return int(raw)
 	return -1

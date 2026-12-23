@@ -157,14 +157,18 @@ func _on_input_gui_input(event: InputEvent) -> void:
 		match key.keycode:
 			KEY_UP:
 				_navigate(0, -1)
+				input.accept_event()
 			KEY_DOWN:
 				_navigate(0, 1)
+				input.accept_event()
 			KEY_LEFT:
 				if input.caret_column == 0:
 					_navigate(-1, 0)
+					input.accept_event()
 			KEY_RIGHT:
 				if input.caret_column >= input.text.length():
 					_navigate(1, 0)
+					input.accept_event()
 
 
 ## Move focus to the next editable cell in direction (dx, dy), if there is one.
