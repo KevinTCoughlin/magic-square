@@ -417,3 +417,25 @@ func test_saves_from_before_hints_resume_with_none() -> void:
 		var bad_game := _spawn()
 		assert_eq(bad_game.hints_used, 0, "hints %s resume as 0" % [bad])
 		bad_game.free()
+
+
+func test_leading_zero_cell_input_is_rejected() -> void:
+	var game := _new_game(42, 1)
+	var hidden: int = game.current_puzzle.visible_mask.find(false)
+	var cell: Node = game.cells[hidden]
+
+	_type(game, hidden, "0")
+	assert_eq(cell.input.text, "", "typing 0 leaves the cell empty")
+	assert_eq(cell.get_value(), 0)
+
+	_type(game, hidden, "00")
+	assert_eq(cell.input.text, "", "typing 00 leaves the cell empty")
+	assert_eq(cell.get_value(), 0)
+
+	_type(game, hidden, "05")
+	assert_eq(cell.input.text, "5", "leading zero is stripped from 05")
+	assert_eq(cell.get_value(), 5)
+
+	_type(game, hidden, "10")
+	assert_eq(cell.input.text, "10", "trailing zero in 10 is kept")
+	assert_eq(cell.get_value(), 10)
