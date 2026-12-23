@@ -332,6 +332,54 @@ func test_arrow_keys_skip_given_cells() -> void:
 	assert_eq(get_viewport().gui_get_focus_owner(), game.cells[6].input, "Down skips given cell")
 
 
+func test_arrow_key_events_keep_focus_on_target_cell() -> void:
+	var game := _spawn()
+	var hidden: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+	game.current_puzzle = PuzzleGen.new(0).generate_custom(15, hidden)
+	game._setup_grid()
+
+	game.cells[0].input.grab_focus()
+	var down := InputEventKey.new()
+	down.keycode = KEY_DOWN
+	down.pressed = true
+	get_viewport().push_input(down)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		game.cells[3].input,
+		"KEY_DOWN moves focus to cell below without falling through to container"
+	)
+
+	var up := InputEventKey.new()
+	up.keycode = KEY_UP
+	up.pressed = true
+	get_viewport().push_input(up)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		game.cells[0].input,
+		"KEY_UP moves focus to cell above without falling through to container"
+	)
+
+	var right := InputEventKey.new()
+	right.keycode = KEY_RIGHT
+	right.pressed = true
+	get_viewport().push_input(right)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		game.cells[1].input,
+		"KEY_RIGHT at end of cell moves focus to cell on the right"
+	)
+
+	var left := InputEventKey.new()
+	left.keycode = KEY_LEFT
+	left.pressed = true
+	get_viewport().push_input(left)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		game.cells[0].input,
+		"KEY_LEFT at start of cell moves focus to cell on the left"
+	)
+
+
 func test_hint_fills_a_cell_and_counts() -> void:
 	var game := _new_game(42, 1)
 	var puzzle: Dictionary = game.current_puzzle
