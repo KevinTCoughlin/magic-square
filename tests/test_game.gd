@@ -439,3 +439,14 @@ func test_leading_zero_cell_input_is_rejected() -> void:
 	_type(game, hidden, "10")
 	assert_eq(cell.input.text, "10", "trailing zero in 10 is kept")
 	assert_eq(cell.get_value(), 10)
+
+
+func test_cell_filters_leading_zeros_before_limiting_digits() -> void:
+	var game := _new_game(42, 1)
+	var hidden: int = game.current_puzzle.visible_mask.find(false)
+	var cell: Node = game.cells[hidden]
+
+	cell.input.insert_text_at_caret("0123")
+	cell.input.text_changed.emit(cell.input.text)
+	assert_eq(cell.input.text, "12")
+	assert_eq(cell.get_value(), 12)

@@ -126,8 +126,10 @@ func _on_text_changed(new_text: String) -> void:
 	# Filter to digits only, max 2 chars, no leading zeros (valid values are 1-99)
 	var filtered := ""
 	for c in new_text:
-		if c.is_valid_int() and filtered.length() < 2 and (c != "0" or not filtered.is_empty()):
+		if c.is_valid_int() and (c != "0" or not filtered.is_empty()):
 			filtered += c
+			if filtered.length() == 2:
+				break
 
 	if filtered != new_text:
 		input.text = filtered
