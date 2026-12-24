@@ -23,6 +23,7 @@ just setup    # Install dev deps
 ├── themes/                  # Default + high contrast themes
 ├── translations/            # i18n (en, de)
 ├── tests/                   # GUT unit tests
+├── ci/                      # Trial checks (Godot 4.9 translations)
 ├── Justfile                 # Task runner
 ├── .devcontainer/           # Codespaces/devcontainer config
 └── .github/workflows/       # CI pipeline
@@ -172,9 +173,16 @@ just fmt
 ## CI Pipeline
 
 GitHub Actions runs on push/PR:
-1. **Lint & Test** - gdformat, gdlint, GUT tests
+1. **Lint & Test** - gdformat, gdlint, GUT tests (Godot 4.8-stable)
 2. **Export** - Linux, Windows, macOS (on version tags)
 3. **Release** - Auto-create GitHub release with artifacts
+
+An opt-in, non-blocking Linux trial lives in `.github/workflows/godot-4.9-trial.yml`.
+It is `workflow_dispatch` only (default `4.9-dev1` from `godotengine/godot-builds`,
+SHA-512 verified), imports the project, runs the existing GUT tests, reimports
+CSV translations, and checks that English and German strings load. Godot 4.9
+dev 1 drops SMAZ compression from `OptimizedTranslation` (godotengine/godot#124733).
+The required `ci.yml` pin stays `4.8-stable`.
 
 ## Hardware Compatibility
 

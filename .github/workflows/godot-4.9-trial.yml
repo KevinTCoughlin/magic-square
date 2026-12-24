@@ -1,0 +1,81 @@
+# Opt-in Linux trial of a Godot 4.9 build. Manual only: this workflow does not
+# run on push or pull_request, so it cannot block merges. The required CI pin
+# stays Godot 4.8-stable in ci.yml.
+name: Godot 4.9 trial
+
+on:
+  workflow_dispatch:
+    inputs:
+      godot_version:
+        description: Godot version tag from godotengine/godot-builds
+        required: true
+        default: "4.9-dev1"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    name: Linux import, test, translations
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download and verify Godot
+        env:
+          GODOT_VERSION: ${{ inputs.godot_version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${GODOT_VERSION}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?-[A-Za-z0-9.]+$ ]]; then
+            echo "Invalid Godot version tag: ${GODOT_VERSION}"
+            exit 1
+          fi
+
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}"
+          zip="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          mkdir -p "${RUNNER_TEMP}/godot"
+          cd "${RUNNER_TEMP}/godot"
+
+          curl -fsSL -o SHA512-SUMS.txt "${base}/SHA512-SUMS.txt"
+          curl -fsSL -o "${zip}" "${base}/${zip}"
+
+          if [[ ! -s SHA512-SUMS.txt ]]; then
+            echo "SHA512-SUMS.txt is empty"
+            exit 1
+          fi
+          if ! grep -E "[[:space:]]${zip}$" SHA512-SUMS.txt; then
+            echo "No SHA-512 entry for ${zip}"
+            exit 1
+          fi
+          grep -E "[[:space:]]${zip}$" SHA512-SUMS.txt | sha512sum -c -
+
+          unzip -q "${zip}"
+          bin="Godot_v${GODOT_VERSION}_linux.x86_64"
+          chmod +x "${bin}"
+          ln -sfn "${PWD}/${bin}" "${RUNNER_TEMP}/godot/godot"
+          echo "${RUNNER_TEMP}/godot" >> "${GITHUB_PATH}"
+          "./${bin}" --version
+
+      - name: Import project
+        run: |
+          set -euo pipefail
+          rm -rf .godot
+          godot --headless --import --quit
+
+      - name: Run GUT tests
+        run: godot --headless --script addons/gut/gut_cmdln.gd
+
+      - name: Reimport translations
+        run: |
+          set -euo pipefail
+          rm -f translations/*.translation
+          godot --headless --import --quit
+          test -f translations/translations.en.translation
+          test -f translations/translations.de.translation
+
+      - name: Verify English and German translations load
+        run: godot --headless --script ci/check_translations.gd
