@@ -48,8 +48,12 @@ func to_puzzle_dict() -> Dictionary:
 static func from_dict(dict: Dictionary, puzzle_name: String = "") -> PuzzleConfig:
 	var config := PuzzleConfig.new()
 	config.name = puzzle_name
-	config.solution = dict.get("solution", [])
-	config.visible_mask = dict.get("visible_mask", [])
+	var raw_solution: Variant = dict.get("solution", [])
+	if raw_solution is Array:
+		config.solution.assign(raw_solution)
+	var raw_mask: Variant = dict.get("visible_mask", [])
+	if raw_mask is Array:
+		config.visible_mask.assign(raw_mask)
 	config.target_sum = dict.get("target_sum", 15)
 	config.difficulty = dict.get("difficulty", 1)
 	return config

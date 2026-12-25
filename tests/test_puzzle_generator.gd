@@ -177,3 +177,30 @@ func test_puzzle_dictionary_structure() -> void:
 	assert_eq(puzzle.visible_mask.size(), 9, "Mask should have 9 cells")
 	assert_eq(puzzle.target_sum, 18, "Target sum should match input")
 	assert_eq(puzzle.difficulty, PuzzleGen.Difficulty.MEDIUM, "Difficulty should match input")
+
+
+func test_puzzle_config_from_dict_accepts_untyped_and_empty_dicts() -> void:
+	const PuzzleConfig := preload("res://resources/puzzle_config.gd")
+
+	var empty_config := PuzzleConfig.from_dict({})
+	assert_not_null(empty_config, "from_dict({}) should return a PuzzleConfig")
+	assert_false(empty_config.is_valid(), "empty PuzzleConfig should be invalid")
+
+	var raw_solution: Array = [2, 7, 6, 9, 5, 1, 4, 3, 8]
+	var raw_mask: Array = [true, false, true, false, true, false, true, false, true]
+	var config := PuzzleConfig.from_dict(
+		{
+			"solution": raw_solution,
+			"visible_mask": raw_mask,
+			"target_sum": 15,
+			"difficulty": PuzzleGen.Difficulty.MEDIUM,
+		},
+		"Classic 15"
+	)
+	assert_true(config.is_valid(), "from_dict with untyped arrays should produce a valid config")
+	assert_eq(config.name, "Classic 15")
+	assert_eq(config.solution, [2, 7, 6, 9, 5, 1, 4, 3, 8])
+	assert_eq(config.visible_mask, [true, false, true, false, true, false, true, false, true])
+
+	raw_solution[0] = 99
+	assert_eq(config.solution[0], 2, "from_dict should not alias the input solution array")
