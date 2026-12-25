@@ -122,6 +122,13 @@ func set_value(value: int) -> void:
 	_on_text_changed(input.text)
 
 
+## Restore a saved entry without recording a player edit.
+func restore_value(value: int) -> void:
+	input.text = str(value)
+	current_value = value
+	_update_accessibility_name()
+
+
 func _on_text_changed(new_text: String) -> void:
 	# Filter to digits only, max 2 chars, no leading zeros (valid values are 1-99)
 	var filtered := ""
