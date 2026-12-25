@@ -37,6 +37,10 @@ just test
 just watch
 ```
 
+The required GitHub Actions workflow stays on Godot 4.8-stable. A separate
+manual Linux trial (`.github/workflows/godot-4.9-trial.yml`) can be started
+from the Actions tab to import, test, and check translations on Godot 4.9-dev1.
+
 ## Features
 
 - **3x3 Magic Square** - Fill cells so all rows, columns, and diagonals equal N
