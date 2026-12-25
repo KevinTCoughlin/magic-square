@@ -263,7 +263,7 @@ static func _merge_stats(raw: Variant) -> Dictionary:
 	var loaded: Dictionary = raw
 	for key: String in ["completed", "attempted"]:
 		var count: Variant = loaded.get(key)
-		if (count is int or count is float) and count >= 0 and count <= MAX_COUNT:
+		if _is_count(count):
 			merged[key] = int(count)
 	var raw_times: Variant = loaded.get("best_times")
 	if raw_times is Dictionary:
