@@ -414,8 +414,7 @@ func _resume_session() -> bool:
 				continue
 			var value := int(saved_grid[i])
 			if cells[i].is_editable and value > 0 and value <= 99:
-				cells[i].input.text = str(value)
-				cells[i].current_value = value
+				cells[i].restore_value(value)
 	_snapshot_values()
 
 	_update_display()

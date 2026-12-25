@@ -189,6 +189,7 @@ func test_valid_session_resumes() -> void:
 	assert_eq(game.current_seed, 123)
 	assert_eq(game.seed_input.text, "123")
 	assert_eq(game.cells[0].get_value(), 2, "Saved entry should be restored")
+	assert_string_contains(game.cells[0].input.accessibility_name, tr(&"A11Y_CELL_VALUE") % 2)
 	assert_eq(game.cells[4].get_value(), 0)
 	assert_eq(game.difficulty_option.get_selected_id(), 0)
 
