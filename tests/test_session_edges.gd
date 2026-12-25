@@ -7,6 +7,7 @@ extends GutTest
 
 const GameScene := preload("res://game.tscn")
 const Game := preload("res://game.gd")
+const PuzzleConfig := preload("res://resources/puzzle_config.gd")
 const TEST_SAVE_PATH := "user://gut_test_session_edges.json"
 
 var _saved_path: String
@@ -210,3 +211,26 @@ func test_best_time_reloads_exactly() -> void:
 	GameState.load_state()
 	assert_eq(GameState.get_best_time(1), best, "the save keeps every digit")
 	assert_eq(Game.format_time(GameState.get_best_time(1)), "00:59", "and reads the same")
+
+
+func test_already_solved_resource_puzzle_is_not_saved_as_active_session() -> void:
+	var config := PuzzleConfig.new()
+	config.solution = [2, 7, 6, 9, 5, 1, 4, 3, 8]
+	config.visible_mask = [true, true, true, true, true, true, true, true, true]
+	config.target_sum = 15
+	config.difficulty = 0
+	assert_true(config.is_valid())
+
+	var game := _new_game(5, 1)
+	GameState.reset_all()
+	game.load_puzzle_from_resource(config)
+	assert_true(game.puzzle_completed, "a fully revealed resource puzzle completes immediately")
+	assert_false(GameState.has_active_session(), "completed resource puzzle must not stay active")
+	assert_eq(GameState.stats.completed, 1)
+
+	# Relaunching must not resume the completed puzzle and count a second win.
+	GameState.load_state()
+	assert_false(GameState.has_active_session(), "completed resource puzzle must not survive reload")
+	var relaunched: Node = GameScene.instantiate()
+	add_child_autofree(relaunched)
+	assert_eq(GameState.stats.completed, 1, "relaunch must not double-count completion")
