@@ -730,7 +730,8 @@ func load_puzzle_from_resource(config: Resource) -> void:
 	GameState.record_attempt()
 	_setup_grid()
 	_update_display()
-	_save_current_session()
+	if not puzzle_completed:
+		_save_current_session()
 
 
 func _notification(what: int) -> void:
