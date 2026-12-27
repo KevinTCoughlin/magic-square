@@ -64,11 +64,8 @@ func _apply_setup(_index: int, value: int, editable: bool) -> void:
 		input.editable = true
 		input.placeholder_text = "?"
 		input.tooltip_text = "%s - %s" % [position_desc, tr(TR_CELL_ENTER)]
-		# Godot 4.5+ screen reader support
-		input.set_accessibility_name(
-			"%s, %s, %s" % [position_desc, tr(TR_CELL_EMPTY), tr(TR_CELL_ENTER)]
-		)
 		current_value = 0
+		_update_accessibility_name()
 	else:
 		input.hide()
 		label.show()
@@ -154,7 +151,9 @@ func _update_accessibility_name() -> void:
 	if current_value > 0:
 		input.set_accessibility_name("%s, %s" % [position_desc, tr(TR_CELL_VALUE) % current_value])
 	else:
-		input.set_accessibility_name("%s, %s" % [position_desc, tr(TR_CELL_EMPTY)])
+		input.set_accessibility_name(
+			"%s, %s, %s" % [position_desc, tr(TR_CELL_EMPTY), tr(TR_CELL_ENTER)]
+		)
 
 
 func _on_input_gui_input(event: InputEvent) -> void:

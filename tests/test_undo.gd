@@ -99,11 +99,13 @@ func test_buttons_start_disabled_and_named() -> void:
 func test_undo_and_redo_one_entry() -> void:
 	var game := _new_game(5, 1)
 	var cell := _hidden(game)[0]
+	var empty_name: String = game.cells[cell].input.accessibility_name
 	_type(game, cell, "42")
 	assert_false(game.undo_btn.disabled)
 	game.undo_btn.pressed.emit()
 	assert_eq(game.cells[cell].get_value(), 0, "'42' is undone in one step")
 	assert_eq(game.cells[cell].input.text, "")
+	assert_eq(game.cells[cell].input.accessibility_name, empty_name)
 	assert_eq(int(GameState.session.grid[cell]), 0, "the undo is saved")
 	assert_true(game.undo_btn.disabled)
 	assert_false(game.redo_btn.disabled)
