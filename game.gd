@@ -583,6 +583,8 @@ func _update_display() -> void:
 			status_label.add_theme_color_override(&"font_color", Color(0.2, 0.8, 0.3))
 			if not puzzle_completed:
 				puzzle_completed = true
+				for cell in cells:
+					cell.input.editable = false
 				var elapsed := (Time.get_ticks_msec() / 1000.0) - puzzle_start_time
 				var difficulty: int = current_puzzle.difficulty
 				var previous_best := GameState.get_best_time(difficulty)
