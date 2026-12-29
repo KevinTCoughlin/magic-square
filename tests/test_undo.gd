@@ -190,6 +190,8 @@ func test_no_undo_once_solved() -> void:
 	assert_true(game.undo_btn.disabled)
 	assert_true(game.redo_btn.disabled)
 	assert_false(game.undo(), "a solved puzzle stays solved")
+	for i in hidden:
+		assert_false(game.cells[i].input.editable, "completed entries are read-only")
 	assert_eq(GameState.stats.completed, 1)
 
 
