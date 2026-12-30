@@ -150,9 +150,18 @@ func test_focus_loss_after_a_win_saves_nothing() -> void:
 
 func test_saved_locale_or_default() -> void:
 	assert_eq(Game.locale_or_default("de"), "de")
+	assert_eq(Game.locale_or_default(" de "), "de", "surrounding whitespace is stripped")
+	assert_eq(Game.locale_or_default("de\n"), "de")
 	assert_eq(Game.locale_or_default("zz"), "zz", "unknown locales fall back in the engine")
 	for bad: Variant in ["", "   ", "-3", "_", null, 42, true, [], {}]:
 		assert_eq(Game.locale_or_default(bad), "en", "%s gives en" % [bad])
+
+
+func test_padded_saved_locale_loads_german_translations() -> void:
+	GameState.settings.locale = " de "
+	var game := _new_game(5, 1)
+	assert_eq(TranslationServer.get_locale(), "de")
+	assert_eq(game.hint_btn.text, "Tipp")
 
 
 func test_blank_saved_locale_boots_in_english() -> void:
