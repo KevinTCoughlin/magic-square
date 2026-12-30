@@ -112,7 +112,7 @@ func get_value() -> int:
 
 ## Put value (1-99, or 0 to clear) in an editable cell, as if the player typed it.
 func set_value(value: int) -> void:
-	if not is_editable:
+	if not is_editable or not input.editable:
 		return
 	input.text = str(value) if value > 0 else ""
 	input.caret_column = input.text.length()
