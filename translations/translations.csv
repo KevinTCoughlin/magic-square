@@ -39,6 +39,7 @@ STATS_HINT_RULE,"Puzzles solved with hints count as solved, but set no best time
 RESULT_NEW_BEST,New best! %s,Neue Bestzeit! %s
 RESULT_NEW_BEST_WAS,"New best! %s, was %s","Neue Bestzeit! %s, vorher %s"
 RESULT_TIME,"Time %s, best %s","Zeit %s, Bestzeit %s"
+RESULT_TIME_NO_BEST,Time %s,Zeit %s
 RESULT_HINTED,"Time %s - solved with hints, so no best time","Zeit %s - mit Tipps geloest, daher keine Bestzeit"
 RESULT_HINTED_BEST,"Time %s - solved with hints, so no best time (best %s)","Zeit %s - mit Tipps geloest, daher keine Bestzeit (Bestzeit %s)"
 A11Y_STATS,"Stats: show or hide best times and solve counts","Statistik: Bestzeiten und Loesungen ein- oder ausblenden"

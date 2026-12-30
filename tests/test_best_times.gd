@@ -224,6 +224,16 @@ func test_result_text() -> void:
 	assert_eq(Game.result_text(3725.0, 4000.0, true, 0), "New best! 1:02:05, was 1:06:40")
 
 
+func test_result_text_omits_missing_best_when_unmeasured() -> void:
+	# When the first unhinted solve of a difficulty has an unmeasurable time
+	# (negative, INF, or NAN), no best time is recorded (previous_best < 0.0).
+	assert_eq(Game.result_text(-5.0, -1.0, false, 0), "Time 00:00")
+	assert_eq(Game.result_text(INF, -1.0, false, 0), "Time %s" % Game.format_time(INF))
+	assert_eq(Game.result_text(NAN, -1.0, false, 0), "Time 00:00")
+	TranslationServer.set_locale("de")
+	assert_eq(Game.result_text(-5.0, -1.0, false, 0), "Zeit 00:00")
+
+
 func test_result_text_german() -> void:
 	TranslationServer.set_locale("de")
 	assert_eq(Game.result_text(83.0, 100.0, true, 0), "Neue Bestzeit! 01:23, vorher 01:40")

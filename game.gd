@@ -42,6 +42,7 @@ const TR_STATS_HINT_RULE := &"STATS_HINT_RULE"
 const TR_RESULT_NEW_BEST := &"RESULT_NEW_BEST"
 const TR_RESULT_NEW_BEST_WAS := &"RESULT_NEW_BEST_WAS"
 const TR_RESULT_TIME := &"RESULT_TIME"
+const TR_RESULT_TIME_NO_BEST := &"RESULT_TIME_NO_BEST"
 const TR_RESULT_HINTED := &"RESULT_HINTED"
 const TR_RESULT_HINTED_BEST := &"RESULT_HINTED_BEST"
 const TR_A11Y_STATS := &"A11Y_STATS"
@@ -329,6 +330,8 @@ static func result_text(elapsed: float, previous_best: float, new_best: bool, hi
 		if previous_best < 0.0 or best == time:
 			return _t(TR_RESULT_NEW_BEST) % time
 		return _t(TR_RESULT_NEW_BEST_WAS) % [time, best]
+	if previous_best < 0.0:
+		return _t(TR_RESULT_TIME_NO_BEST) % time
 	return _t(TR_RESULT_TIME) % [time, best]
 
 
