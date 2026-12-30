@@ -153,8 +153,8 @@ func _apply_locale() -> void:
 ## kept (the engine falls back to en).
 static func locale_or_default(raw: Variant) -> String:
 	if raw is String:
-		var locale: String = raw
-		if not TranslationServer.standardize_locale(locale.strip_edges()).is_empty():
+		var locale: String = raw.strip_edges()
+		if not TranslationServer.standardize_locale(locale).is_empty():
 			return locale
 	return "en"
 
