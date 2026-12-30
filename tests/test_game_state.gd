@@ -84,6 +84,13 @@ func test_wrong_typed_stats_fields_fall_back() -> void:
 	assert_eq(GameState.stats, _stats({}))
 
 
+func test_fractional_total_counts_fall_back() -> void:
+	_load_from('{"version": 1, "stats": {"completed": 2.5, "attempted": 3.9}}')
+	assert_eq(GameState.stats, _stats({}))
+	_load_from('{"version": 1, "stats": {"completed": 4.0, "attempted": 5.0}}')
+	assert_eq(GameState.stats, _stats({"completed": 4, "attempted": 5}))
+
+
 ## 1e400 parses as infinity, which loaded as the 64-bit maximum: the next game
 ## made the count negative.
 func test_counts_past_doubles_fall_back() -> void:
