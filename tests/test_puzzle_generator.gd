@@ -204,3 +204,60 @@ func test_puzzle_config_from_dict_accepts_untyped_and_empty_dicts() -> void:
 
 	raw_solution[0] = 99
 	assert_eq(config.solution[0], 2, "from_dict should not alias the input solution array")
+
+
+func test_puzzle_config_from_dict_rejects_malformed_and_fractional_fields() -> void:
+	const PuzzleConfig := preload("res://resources/puzzle_config.gd")
+
+	# Whole-number floats (as returned by JSON.parse_string) are accepted.
+	var json_dict: Dictionary = JSON.parse_string(
+		(
+			'{"solution": [2, 7, 6, 9, 5, 1, 4, 3, 8],'
+			+ ' "visible_mask": [true, false, true, false, true, false, true, false, true],'
+			+ ' "target_sum": 15, "difficulty": 1}'
+		)
+	)
+	var json_config := PuzzleConfig.from_dict(json_dict)
+	assert_true(json_config.is_valid(), "whole-number JSON floats should load cleanly")
+
+	# Wrong types must not crash or emit engine errors.
+	var null_config := PuzzleConfig.from_dict({"target_sum": null, "difficulty": "hard"})
+	assert_not_null(null_config, "null target_sum and string difficulty must not crash")
+	assert_false(null_config.is_valid(), "malformed scalar fields must stay invalid")
+
+	var bad_array_config := PuzzleConfig.from_dict(
+		{
+			"solution": ["2", 7, 6, 9, 5, 1, 4, 3, 8],
+			"visible_mask": [1, false, true, false, true, false, true, false, true],
+			"target_sum": 15,
+			"difficulty": 1,
+		}
+	)
+	assert_false(bad_array_config.is_valid(), "wrong-typed array elements must stay invalid")
+	assert_eq(bad_array_config.solution, [], "invalid solution elements must not be stored")
+	assert_eq(bad_array_config.visible_mask, [], "invalid mask elements must not be stored")
+
+	# Fractional floats must not be silently truncated into valid integers.
+	var frac_config := PuzzleConfig.from_dict(
+		{
+			"solution": [2.5, 7, 6, 9, 5, 1, 4, 3, 8],
+			"visible_mask": [true, false, true, false, true, false, true, false, true],
+			"target_sum": 15.9,
+			"difficulty": 1.9,
+		}
+	)
+	assert_false(frac_config.is_valid(), "fractional floats must not truncate into valid config")
+	assert_eq(frac_config.solution, [], "fractional solution must be rejected")
+	assert_eq(frac_config.target_sum, 0, "fractional target_sum must be rejected")
+	assert_eq(frac_config.difficulty, -1, "fractional difficulty must be rejected")
+
+	# A present invalid target_sum must not fall back to default 15 and appear valid.
+	var bad_target := PuzzleConfig.from_dict(
+		{
+			"solution": [2, 7, 6, 9, 5, 1, 4, 3, 8],
+			"visible_mask": [true, false, true, false, true, false, true, false, true],
+			"target_sum": 15.5,
+			"difficulty": 1,
+		}
+	)
+	assert_false(bad_target.is_valid(), "invalid target_sum must not default to 15")
