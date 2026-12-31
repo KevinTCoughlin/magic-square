@@ -164,6 +164,22 @@ func test_padded_saved_locale_loads_german_translations() -> void:
 	assert_eq(game.hint_btn.text, "Tipp")
 
 
+func test_german_locale_translates_static_ui_labels() -> void:
+	GameState.settings.locale = "de"
+	var game := _new_game(5, 1)
+	var controls_path := (
+		"VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer"
+	)
+	assert_eq(game.get_node("VBoxContainer/Title").text, "Magisches Quadrat")
+	assert_eq(
+		game.get_node("VBoxContainer/Subtitle").text,
+		"Alle Zeilen, Spalten und Diagonalen sollen die Zielsumme ergeben"
+	)
+	assert_eq(game.get_node("%s/DifficultyLabel" % controls_path).text, "Schwierigkeit:")
+	assert_eq(game.get_node("%s/SeedLabel" % controls_path).text, "Seed:")
+	assert_eq(game.new_game_btn.text, "Neues Spiel")
+
+
 func test_blank_saved_locale_boots_in_english() -> void:
 	TranslationServer.set_locale("de")
 	GameState.settings.locale = ""
