@@ -12,6 +12,11 @@ static var _default_theme: Theme
 static var _high_contrast_theme: Theme
 
 # StringName constants for translation keys (interned, faster lookup)
+const TR_TITLE := &"TITLE"
+const TR_SUBTITLE := &"SUBTITLE"
+const TR_DIFFICULTY := &"DIFFICULTY"
+const TR_SEED := &"SEED"
+const TR_NEW_GAME := &"NEW_GAME"
 const TR_EASY := &"EASY"
 const TR_MEDIUM := &"MEDIUM"
 const TR_HARD := &"HARD"
@@ -62,6 +67,8 @@ const STATS_NAMES: Array[StringName] = [TR_EASY, TR_MEDIUM, TR_HARD]
 # Target sums the game picks from (multiples of 3, see PuzzleGenerator.is_valid_target)
 const BASE_TARGETS: Array[int] = [15, 18, 21, 24, 27, 30]
 
+@onready var title_label: Label = $VBoxContainer/Title
+@onready var subtitle_label: Label = $VBoxContainer/Subtitle
 @onready
 var grid_container: GridContainer = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/GridContainer
 @onready
@@ -69,7 +76,11 @@ var target_label: Label = $VBoxContainer/CenterContainer/Panels/GamePanel/Margin
 @onready
 var status_label: Label = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/StatusLabel
 @onready
+var difficulty_label: Label = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/DifficultyLabel
+@onready
 var difficulty_option: OptionButton = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/DifficultyOption
+@onready
+var seed_label: Label = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/SeedLabel
 @onready
 var seed_input: LineEdit = $VBoxContainer/CenterContainer/Panels/GamePanel/MarginContainer/VBoxContainer/HBoxContainer/SeedInput
 @onready
@@ -185,6 +196,11 @@ func set_high_contrast(enabled: bool) -> void:
 
 
 func _setup_accessibility() -> void:
+	title_label.text = tr(TR_TITLE)
+	subtitle_label.text = tr(TR_SUBTITLE)
+	difficulty_label.text = tr(TR_DIFFICULTY)
+	seed_label.text = tr(TR_SEED)
+	new_game_btn.text = tr(TR_NEW_GAME)
 	# Godot 4.5+ screen reader support via AccessKit
 	difficulty_option.set_accessibility_name(tr(TR_A11Y_DIFFICULTY))
 	seed_input.set_accessibility_name(tr(TR_A11Y_SEED))
